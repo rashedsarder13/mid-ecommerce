@@ -1,0 +1,300 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fbf5ec;
+  --foreground: #211714;
+
+  /* Smooth warm-orange palette, in the same family as the deep footer brown —
+     warm, artisanal, and legible against pure black line art. */
+  --color-brand: #d2622a;
+  --color-brand-dark: #a94a1b;
+  --color-brand-light: #ee9a6b;
+  --color-ink: #211714;
+  --color-cream: #fbf5ec;
+  --color-sand: #efe0cd;
+  --color-gold: #c6963e;
+  --color-surface: #ffffff;
+  /* Footer background: deep warm dark brown, a dark base for the orange accents.
+     (Token name kept from the earlier charcoal footer.) */
+  --color-charcoal: #2c1710;
+  --color-charcoal-light: #4a2a1c;
+
+  --shadow-tint: 120, 60, 24;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-brand: var(--color-brand);
+  --color-brand-dark: var(--color-brand-dark);
+  --color-brand-light: var(--color-brand-light);
+  --color-ink: var(--color-ink);
+  --color-cream: var(--color-cream);
+  --color-sand: var(--color-sand);
+  --color-gold: var(--color-gold);
+  --color-surface: var(--color-surface);
+  --color-charcoal: var(--color-charcoal);
+  --color-charcoal-light: var(--color-charcoal-light);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body), system-ui, sans-serif;
+  position: relative;
+}
+
+/* ---------- Ambient background ---------- */
+/* Soft, slow-drifting dark gradient glows — deliberately out-of-focus and
+   low-contrast so it reads as ambience, never as a pattern competing for
+   attention. Pure CSS (layered radial-gradients + one transform animation),
+   no images, no blur filter repaints. */
+.ambient-pattern {
+  position: fixed;
+  inset: -15%;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(38% 32% at 12% 18%, rgba(33, 23, 20, 0.16), transparent 72%),
+    radial-gradient(42% 38% at 88% 12%, rgba(210, 98, 42, 0.14), transparent 72%),
+    radial-gradient(48% 42% at 80% 88%, rgba(33, 23, 20, 0.14), transparent 72%),
+    radial-gradient(36% 34% at 8% 85%, rgba(198, 150, 62, 0.12), transparent 72%);
+  animation: ambient-drift 55s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-pattern {
+    animation: none;
+  }
+}
+
+@keyframes ambient-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-2%, 2%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(2%, -1.5%, 0) scale(1.03);
+  }
+}
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- Shared surface / elevation system ---------- */
+/* "Dim lighting" border + soft warm shadow used across cards, panels, and
+   inputs so depth reads consistently everywhere. */
+.surface {
+  background: var(--color-surface);
+  border: 1px solid rgba(var(--shadow-tint), 0.1);
+  box-shadow:
+    0 1px 2px rgba(var(--shadow-tint), 0.05),
+    0 10px 28px -18px rgba(var(--shadow-tint), 0.35);
+  transition: box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
+}
+
+.surface-interactive:hover {
+  border-color: rgba(var(--shadow-tint), 0.22);
+  box-shadow:
+    0 2px 6px rgba(var(--shadow-tint), 0.08),
+    0 20px 36px -18px rgba(var(--shadow-tint), 0.4);
+  transform: translateY(-2px);
+}
+
+/* Storefront header: solid, so page content never shows through it. */
+.site-nav {
+  background: var(--color-surface);
+  border-bottom: 1px solid rgba(var(--shadow-tint), 0.1);
+  box-shadow: 0 1px 2px rgba(var(--shadow-tint), 0.04), 0 12px 28px -20px rgba(var(--shadow-tint), 0.35);
+}
+
+.surface-inset {
+  background: var(--color-cream);
+  border: 1px solid rgba(var(--shadow-tint), 0.08);
+  box-shadow: inset 0 1px 3px rgba(var(--shadow-tint), 0.06);
+}
+
+.focus-ring {
+  outline: none;
+}
+.focus-ring:focus-visible {
+  box-shadow: 0 0 0 3px rgba(var(--shadow-tint), 0.25);
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.6s ease-out both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out both;
+}
+
+/* Confirm / alert dialogs (DialogHost) */
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.app-dialog[open] {
+  animation: dialog-in 0.18s ease-out both;
+}
+.app-dialog[open]::backdrop {
+  animation: fade-in 0.18s ease-out both;
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(2%, -2%) scale(1.03);
+  }
+}
+
+.animate-drift {
+  animation: drift 18s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-sand) 25%, #f7ece0 37%, var(--color-sand) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Safe-area padding for fixed mobile bars on notched devices */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Consistent, comfortable padding for fixed bottom bars (purchase bar,
+   bottom tab nav) — combines real spacing with safe-area on notched phones. */
+.fixed-bar-padding {
+  padding-top: 0.75rem;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+/* Rich text (product descriptions): used by the admin editor and the storefront renderer */
+.rich-content { font-size: 0.875rem; line-height: 1.7; color: rgb(0 0 0 / 0.75); overflow-wrap: anywhere; }
+.rich-content > * + * { margin-top: 0.75rem; }
+.rich-content h1, .rich-content h2, .rich-content h3 { font-family: var(--font-display); font-weight: 600; color: #000; line-height: 1.3; }
+.rich-content h1 { font-size: 1.5rem; }
+.rich-content h2 { font-size: 1.25rem; }
+.rich-content h3 { font-size: 1.05rem; }
+.rich-content ul { list-style: disc; padding-left: 1.4rem; }
+.rich-content ol { list-style: decimal; padding-left: 1.4rem; }
+.rich-content blockquote { border-left: 3px solid var(--color-sand); padding-left: 1rem; color: rgb(0 0 0 / 0.6); font-style: italic; }
+.rich-content hr { border: 0; border-top: 1px solid var(--color-sand); margin: 1rem 0; }
+.rich-content a { color: var(--color-brand); text-decoration: underline; }
+.rich-content img { max-width: 100%; height: auto; border-radius: 0.5rem; }
+.rich-content table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.rich-content th, .rich-content td { border: 1px solid var(--color-sand); padding: 0.4rem 0.6rem; vertical-align: top; }
+.rich-content th { background: var(--color-cream); font-weight: 600; text-align: left; }
+.rich-content .ProseMirror-selectednode { outline: 2px solid var(--color-brand); }
+
+/* Number inputs: no spinner arrows (scrolling is also blocked by NumberInputGuard) */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Printing (admin invoices): A4, white paper, keep brand colours, no decorative background. */
+@media print {
+  @page {
+    size: A4;
+    /* No page margins: browsers print the URL, title and date there. The invoice adds its own spacing. */
+    margin: 0;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .ambient-pattern {
+    display: none !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
