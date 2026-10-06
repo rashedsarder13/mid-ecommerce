@@ -1,25 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fbf5ec;
-  --foreground: #211714;
+  --background: #f7f4ee;
+  --foreground: #1b1e33;
 
-  /* Smooth warm-orange palette, in the same family as the deep footer brown —
-     warm, artisanal, and legible against pure black line art. */
-  --color-brand: #d2622a;
-  --color-brand-dark: #a94a1b;
-  --color-brand-light: #ee9a6b;
-  --color-ink: #211714;
-  --color-cream: #fbf5ec;
-  --color-sand: #efe0cd;
-  --color-gold: #c6963e;
+  /* "Indigo & marigold" palette: natural indigo dye on warm paper, with a marigold thread
+     as the accent. Marigold (gold) is a fill / dark-background colour; on light surfaces use
+     it for backgrounds with ink text, never as text colour. */
+  --color-brand: #2f3c8f;
+  --color-brand-dark: #222c6e;
+  --color-brand-light: #8d97de;
+  --color-ink: #1b1e33;
+  --color-cream: #f7f4ee;
+  --color-sand: #e7e1d3;
+  --color-gold: #e3a53c;
   --color-surface: #ffffff;
-  /* Footer background: deep warm dark brown, a dark base for the orange accents.
+  /* Footer background: deep indigo night, a dark base for the marigold accents.
      (Token name kept from the earlier charcoal footer.) */
-  --color-charcoal: #2c1710;
-  --color-charcoal-light: #4a2a1c;
+  --color-charcoal: #151936;
+  --color-charcoal-light: #262b55;
 
-  --shadow-tint: 120, 60, 24;
+  /* RGB of --color-brand-dark, used for borders and shadows. */
+  --shadow-tint: 34, 44, 110;
 }
 
 @theme inline {
@@ -66,7 +68,7 @@ body {
 }
 
 /* ---------- Ambient background ---------- */
-/* Soft, slow-drifting dark gradient glows — deliberately out-of-focus and
+/* Soft, slow-drifting indigo / marigold gradient glows — deliberately out-of-focus and
    low-contrast so it reads as ambience, never as a pattern competing for
    attention. Pure CSS (layered radial-gradients + one transform animation),
    no images, no blur filter repaints. */
@@ -76,10 +78,10 @@ body {
   z-index: 0;
   pointer-events: none;
   background-image:
-    radial-gradient(38% 32% at 12% 18%, rgba(33, 23, 20, 0.16), transparent 72%),
-    radial-gradient(42% 38% at 88% 12%, rgba(210, 98, 42, 0.14), transparent 72%),
-    radial-gradient(48% 42% at 80% 88%, rgba(33, 23, 20, 0.14), transparent 72%),
-    radial-gradient(36% 34% at 8% 85%, rgba(198, 150, 62, 0.12), transparent 72%);
+    radial-gradient(38% 32% at 12% 18%, rgba(27, 30, 51, 0.14), transparent 72%),
+    radial-gradient(42% 38% at 88% 12%, rgba(47, 60, 143, 0.14), transparent 72%),
+    radial-gradient(48% 42% at 80% 88%, rgba(27, 30, 51, 0.12), transparent 72%),
+    radial-gradient(36% 34% at 8% 85%, rgba(227, 165, 60, 0.14), transparent 72%);
   animation: ambient-drift 55s ease-in-out infinite alternate;
   will-change: transform;
 }
@@ -108,7 +110,7 @@ body {
 }
 
 /* ---------- Shared surface / elevation system ---------- */
-/* "Dim lighting" border + soft warm shadow used across cards, panels, and
+/* "Dim lighting" border + soft indigo-tinted shadow used across cards, panels, and
    inputs so depth reads consistently everywhere. */
 .surface {
   background: var(--color-surface);
@@ -216,7 +218,7 @@ body {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, var(--color-sand) 25%, #f7ece0 37%, var(--color-sand) 63%);
+  background: linear-gradient(90deg, var(--color-sand) 25%, #f3efe5 37%, var(--color-sand) 63%);
   background-size: 400% 100%;
   animation: shimmer 1.6s ease-in-out infinite;
 }

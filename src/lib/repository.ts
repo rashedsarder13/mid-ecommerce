@@ -19,7 +19,7 @@ export { productDiscountPercent, isProductAvailable, productSkus } from "@/lib/r
 
 /**
  * Data access layer for the storefront and admin panel, backed by the
- * Weavers backend API (see `lib/server/api.ts`). Components call these
+ * the in-process API (see `lib/server/api.ts`). Components call these
  * functions and never talk to the API directly.
  */
 
@@ -43,7 +43,7 @@ export const listCategories = cache(async (): Promise<Category[]> => {
   return rows.map(mapCategory);
 });
 
-/** Categories flagged for the header navigation (backend "header categories", max 3). */
+/** Categories flagged for the header navigation ("header categories", max 3). */
 export const listFeaturedCategories = cache(async (): Promise<Category[]> => {
   const { data } = await publicApi<BackendCategory[]>("/user-app/categories/header");
   return (data ?? []).map(mapCategory);
@@ -55,7 +55,7 @@ export const getCategoryBySlug = cache(async (slug: string): Promise<Category | 
 });
 
 /*
- * Layout data (header / footer) must never take the whole storefront down when the backend is
+ * Layout data (header / footer) must never take the whole storefront down when the API is
  * unreachable, so these variants log and fall back to empty values. Admin pages use the strict versions.
  */
 export const listCategoriesSafe = cache(async (): Promise<Category[]> => {
@@ -123,7 +123,7 @@ export type ProductQuery = {
 };
 
 /**
- * Admin product list: filtered, sorted and paginated by the backend. The backend search only looks at
+ * Admin product list: filtered, sorted and paginated by the API. The API search only looks at
  * names and descriptions, so a search also scans SKUs; products with a matching SKU come first.
  */
 export async function listAdminProductsPage(q: ProductQuery): Promise<Paged<Product>> {
@@ -194,7 +194,7 @@ export async function listProductsByCategory(categorySlug: string): Promise<Prod
   return rows.map(mapProduct);
 }
 
-/** "You May Also Like": the backend picks up to 8 products from the same category, excluding this one. */
+/** "You May Also Like": the API picks up to 8 products from the same category, excluding this one. */
 export async function listSimilarProducts(product: Product, limit = 8): Promise<Product[]> {
   let rows: BackendProduct[];
   try {
@@ -219,7 +219,7 @@ const loadPublicSetting = cache(async (): Promise<BackendSetting | null> => {
 });
 
 export async function listHeroSlides(onlyVisible = true): Promise<HeroSlide[]> {
-  void onlyVisible; // every slide the backend stores is live
+  void onlyVisible; // every slide that is stored is live
   return mapHeroSlides(await loadPublicSetting());
 }
 
@@ -242,7 +242,7 @@ export const getStoreSettings = cache(async (): Promise<StoreSettings> => {
   return mapStoreSettings(await loadPublicSetting());
 });
 
-/** Store settings as saved in the backend (admin form). */
+/** Store settings as saved in the database (admin form). */
 export async function getAdminStoreSettings(): Promise<StoreSettings> {
   return mapStoreSettings(await loadAdminSetting());
 }
@@ -250,7 +250,7 @@ export async function getAdminStoreSettings(): Promise<StoreSettings> {
 /* ---------------------------------- Orders ---------------------------------- */
 
 /**
- * Order lines carry an image only when the backend sends one, so lines without it get the ordered
+ * Order lines carry an image only when the API sends one, so lines without it get the ordered
  * variant's image, else the product's main image.
  */
 function fillOrderItemImages(orders: Order[], byId: Map<string, Product>) {
@@ -275,7 +275,7 @@ function fillOrderItemSkus(orders: Order[], byId: Map<string, Product>) {
 }
 
 /**
- * The backend line `price` is the regular price while the order total was charged at selling prices.
+ * The order line `price` is the regular price while the order total was charged at selling prices.
  * When the lines do not add up to the saved subtotal (and the order snapshot carried no selling price),
  * recover it from the product's current selling price.
  */
@@ -310,7 +310,8 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R
 
 /** Fills missing line images, SKUs and selling prices using ONE best-effort product lookup per call. */
 async function enrichOrderItems(orders: Order[]) {
-  const priceOrders = orders.filter((o) => o.items.reduce((s, i) => s + i.unitPrice * i.quantity, 0) !== o.subtotal);
+  // Tolerance, not equality: percentage discounts leave sub-paisa float noise in the sums.
+  const priceOrders = orders.filter((o) => Math.abs(o.items.reduce((s, i) => s + i.unitPrice * i.quantity, 0) - o.subtotal) > 0.005);
   const ids = [
     ...new Set([
       ...orders.flatMap((o) => o.items.filter((i) => !i.image || !i.sku).map((i) => i.productId)),
@@ -349,7 +350,7 @@ export type OrderQuery = {
   sort?: string;
 };
 
-/** Admin order list: filtered, sorted and paginated by the backend. */
+/** Admin order list: filtered, sorted and paginated by the API. */
 export async function listOrdersPage(q: OrderQuery): Promise<Paged<Order>> {
   const filter = { ...(q.status ? { status: q.status } : {}), ...(q.paymentStatus ? { paymentStatus: q.paymentStatus } : {}) };
   const { data, pagination } = await adminApi<BackendOrder[]>("/admin-app/orders", {
@@ -387,7 +388,7 @@ type BackendCustomer = {
   totalRunningOrders?: number | null;
 };
 
-/** Admin customer list with per-customer order stats, searched and paginated by the backend. */
+/** Admin customer list with per-customer order stats, searched and paginated by the API. */
 export async function listCustomersPage(q: CustomerQuery): Promise<Paged<Customer>> {
   const { data, pagination } = await adminApi<BackendCustomer[]>("/admin-app/users/customers", {
     query: { page: q.page, limit: q.limit, search: q.search },
@@ -431,7 +432,7 @@ export async function getPageBySlug(slug: string): Promise<CmsPage | null> {
   return row?.data?.details ? row.data : null;
 }
 
-/** Admin: every page stored on the backend. */
+/** Admin: every page stored in the database. */
 export const listAdminPages = cache(async (): Promise<CmsPage[]> => {
   const { data } = await adminApi<CmsPage[]>("/admin-app/pages");
   return (data ?? []).map((p) => ({ ...p, name: p.name ?? "", details: p.details ?? "" }));

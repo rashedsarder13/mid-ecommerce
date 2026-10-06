@@ -57,7 +57,7 @@ export const useCartStore = create<CartState>()(
       setSkus: (skus) => set({ lines: get().lines.map((l) => (skus[l.lineId] ? { ...l, sku: skus[l.lineId] } : l)) }),
       clear: () => set({ lines: [] }),
     }),
-    { name: "weavers-cart" }
+    { name: "sutora-cart" }
   )
 );
 

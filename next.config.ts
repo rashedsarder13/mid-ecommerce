@@ -1,13 +1,7 @@
 import type { NextConfig } from "next";
 
-// Images live on the API host (…/public/…). IMAGE_UNOPTIMIZED=1 serves them as-is (escape hatch if the host blocks the optimizer).
-const apiOrigin = (() => {
-  try {
-    return new URL(process.env.NEXT_PUBLIC_API_BASE_URL ?? "");
-  } catch {
-    return null;
-  }
-})();
+// Uploaded images are stored in Postgres and served from this site at /media/** (same origin), so no
+// remotePatterns are needed. IMAGE_UNOPTIMIZED=1 serves them as-is (escape hatch if the optimizer is unavailable).
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -29,21 +23,9 @@ const nextConfig: NextConfig = {
   },
   images: {
     unoptimized: process.env.IMAGE_UNOPTIMIZED === "1",
-    remotePatterns: apiOrigin
-      ? [
-          {
-            protocol: apiOrigin.protocol.replace(":", "") as "http" | "https",
-            hostname: apiOrigin.hostname,
-            port: apiOrigin.port,
-            pathname: "/public/**",
-          },
-        ]
-      : [],
     formats: ["image/avif", "image/webp"],
     qualities: [75, 85],
     minimumCacheTTL: 60 * 60 * 24,
-    // Local backends (localhost / private IPs) are blocked by the optimizer unless allowed — dev only.
-    ...(process.env.NODE_ENV !== "production" ? { dangerouslyAllowLocalIP: true } : {}),
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

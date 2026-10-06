@@ -1,4 +1,5 @@
 import { Logo } from "@/components/ui/Logo";
+import { BRAND } from "@/lib/brand";
 import { formatBdt } from "@/lib/currency";
 import { formatDate } from "@/lib/format-date";
 import { orderStatusLabel } from "@/lib/order-status";
@@ -153,7 +154,7 @@ function PackingInvoice({ order, store, className = "" }: { order: Order; store:
       </div>
 
       <footer className="mt-auto pt-[2mm] text-center text-[8.5px] font-medium text-black/70">
-        <p>Please check your product before accepting delivery. No returns or exchanges afterward. Thank you. ❤️</p>
+        <p>Please check your items in front of the delivery rider. Questions? Call our hotline. Thank you for crafting with {BRAND.name}!</p>
       </footer>
     </article>
   );

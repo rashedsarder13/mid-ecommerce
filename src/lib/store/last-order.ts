@@ -4,7 +4,7 @@ import { Order } from "@/lib/types";
  * The backend has no public "get order" endpoint (order lookup is admin-only), so the
  * confirmation page shows the order the checkout just placed, kept in sessionStorage.
  */
-const KEY = "weavers:last-order";
+const KEY = "sutora:last-order";
 
 export function saveLastOrder(order: Order) {
   try {

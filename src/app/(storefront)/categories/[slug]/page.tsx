@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getCategoryBySlug, listCategories, listProductsByCategory } from "@/lib/repository";
 import { ProductListing } from "@/components/product/ProductListing";
 import { mediaUrl } from "@/lib/media";
+import { BRAND } from "@/lib/brand";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -10,7 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!category) return { title: "Category not found", robots: { index: false } };
 
   const canonical = `/categories/${slug}`;
-  const description = `Shop ${category.name} at WEAVER'S.`;
+  const description = `Shop ${category.name} at ${BRAND.name}.`;
   return {
     title: category.name,
     description,

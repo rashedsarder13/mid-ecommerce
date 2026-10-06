@@ -58,7 +58,7 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
               {slide.ctaLink && slide.ctaLabel && (
                 <Link
                   href={slide.ctaLink}
-                  className="inline-flex w-fit items-center bg-gold text-brand-dark font-semibold px-5 py-2.5 rounded-full hover:brightness-95 transition-all animate-fade-up"
+                  className="inline-flex w-fit items-center bg-gold text-ink font-semibold px-5 py-2.5 rounded-full hover:brightness-95 transition-all animate-fade-up"
                   style={{ animationDelay: "0.2s" }}
                 >
                   {slide.ctaLabel}

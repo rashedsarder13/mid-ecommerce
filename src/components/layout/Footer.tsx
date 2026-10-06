@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { getStoreSettingsSafe, listCategoriesSafe } from "@/lib/repository";
 import { Logo } from "@/components/ui/Logo";
+import { BRAND } from "@/lib/brand";
 
 export async function Footer() {
   const [settings, categories] = await Promise.all([getStoreSettingsSafe(), listCategoriesSafe()]);
@@ -11,9 +12,8 @@ export async function Footer() {
       <div className="max-w-7xl mx-auto px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
         <div>
           <Logo inverted className="h-12 mb-3" />
-          <p className="text-sm text-white/70 leading-relaxed">
-            WEAVER&apos;S — The Artist of Yarn brings premium wool, cotton, and acrylic yarns to crafters across Bangladesh, with friendly service and fast delivery.
-          </p>
+          <p className="text-sm text-white/70 leading-relaxed">{BRAND.about}</p>
+          <p className="mt-3 font-display text-sm italic text-gold/90">{BRAND.slogan}</p>
         </div>
 
         <div>
@@ -103,7 +103,7 @@ export async function Footer() {
         </div>
       </div>
       <div className="border-t border-white/10 py-4 pb-20 lg:pb-4 text-center text-xs text-white/50">
-        © {new Date().getFullYear()} WEAVER&apos;S — The Artist of Yarn.
+        © {new Date().getFullYear()} {BRAND.title}.
       </div>
     </footer>
   );

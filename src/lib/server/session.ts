@@ -1,32 +1,39 @@
 /**
  * Admin session helpers shared by the proxy, the session route and server code.
- * The backend issues a short-lived JWT access token and a rotating refresh
- * token; both live in httpOnly cookies. No secret is needed here — the
- * backend verifies every token itself.
+ * Sign-in issues a short-lived JWT access token and a rotating refresh token (see src/server/auth/tokens.ts);
+ * both live in httpOnly cookies. The proxy only looks at cookie presence and expiry — every admin API call
+ * verifies the access token's signature itself (see src/server/router.ts).
  *
- * Rotation is strict on the backend: each refresh token works once, and presenting
- * an already-used one revokes *every* session of that admin. So refreshes must never
- * run in parallel or on requests whose response may be dropped (prefetches). While an
- * admin page is open, <SessionKeeper /> refreshes ahead of expiry through
- * `/admin/session`; the proxy only refreshes when a page is opened with an expired token.
+ * Rotation is strict: each refresh token works once, and re-presenting an old, already-used one revokes
+ * every session of that admin. The server tolerates a short reuse interval (a refresh that lost the race
+ * or whose response was dropped still gets a pair), but refreshes should not run in parallel. While an
+ * admin page is open, <SessionKeeper /> refreshes ahead of expiry through `/admin/session`; the proxy only
+ * refreshes when a page is opened with an expired token.
+ *
+ * No "server-only" import: src/proxy.ts uses these helpers.
  */
+import { login, refresh } from "@/server/modules/auth";
+import { accessTtlSeconds, refreshTtlDays, type TokenPair } from "@/server/auth/tokens";
+import { ApiError } from "@/server/http";
 
-export const ACCESS_COOKIE = "weavers_admin_access";
-export const REFRESH_COOKIE = "weavers_admin_refresh";
+export type { TokenPair };
+
+export const ACCESS_COOKIE = "sutora_admin_access";
+export const REFRESH_COOKIE = "sutora_admin_refresh";
 /**
- * "<expiresAt>:<lifetime>" in seconds, measured on this server's clock when the token arrived
- * (not the backend's `exp`), so a clock difference between the two machines cannot make us
- * trust a token the backend already rejects. Not secret; the backend still verifies every token.
+ * "<expiresAt>:<lifetime>" in seconds, measured on this server's clock when the token was issued
+ * (not the token's own `exp`), so the browser-side schedule never depends on another machine's clock.
+ * Not secret; the access token is still verified on every API call.
  */
-export const EXPIRY_COOKIE = "weavers_admin_exp";
-/** Set for a few seconds after a 401-triggered refresh, so a token the backend still rejects cannot loop. */
-export const RETRY_COOKIE = "weavers_admin_retry";
+export const EXPIRY_COOKIE = "sutora_admin_exp";
+/** Set for a few seconds after a 401-triggered refresh, so a token the API still rejects cannot loop. */
+export const RETRY_COOKIE = "sutora_admin_retry";
 
 /** Set by the proxy: the admin page being rendered, so server code can return to it after re-authenticating. */
 export const ADMIN_PATH_HEADER = "x-admin-path";
 
-const REFRESH_MAX_AGE = 60 * 60 * 24 * 30; // matches the backend's default JWT_REFRESH_TTL_DAYS
-const DEFAULT_LIFETIME = 15 * 60; // the backend's default JWT_ACCESS_EXPIRES_IN
+/** Lifetime assumed when a session has no expiry cookie (the configured access-token TTL). */
+const defaultLifetime = () => accessTtlSeconds();
 
 const clamp = (n: number, min: number, max: number) => Math.min(Math.max(Math.round(n), min), max);
 /** The proxy refreshes when less than this is left. */
@@ -34,23 +41,9 @@ export const proxyMargin = (lifetime: number) => clamp(lifetime * 0.1, 5, 30);
 /** SessionKeeper refreshes this long before expiry — well before the proxy would. */
 export const keeperLead = (lifetime: number) => clamp(lifetime * 0.2, 10, 120);
 
-export type TokenPair = { accessToken: string; refreshToken: string };
-
-export function apiBaseUrl(): string {
-  const base = process.env.NEXT_PUBLIC_API_BASE_URL;
-  if (!base) {
-    throw new Error("NEXT_PUBLIC_API_BASE_URL is not set. Point it at the backend, e.g. https://weavers-api.taghyeer.ai/api (see .env.example).");
-  }
-  return base.replace(/\/+$/, "");
-}
-
-export function apiPrefix(): string {
-  return `${apiBaseUrl()}/v1/${process.env.API_SERVICE_NAME || "ecommerce"}-svc`;
-}
-
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-/** `iat` / `exp` claims of a JWT (no signature check). */
+/** `iat` / `exp` claims of a JWT (no signature check — this only schedules refreshes). */
 function jwtClaims(token: string | undefined | null): { iat?: number; exp?: number } | null {
   if (!token) return null;
   try {
@@ -66,7 +59,7 @@ function tokenLifetime(token: string): number {
   const { iat, exp } = jwtClaims(token) ?? {};
   if (typeof exp === "number" && typeof iat === "number" && exp > iat) return exp - iat;
   if (typeof exp === "number" && exp > nowSeconds()) return exp - nowSeconds();
-  return DEFAULT_LIFETIME;
+  return defaultLifetime();
 }
 
 export type SessionState = { hasAccess: boolean; secondsLeft: number; lifetime: number };
@@ -75,11 +68,12 @@ export type SessionState = { hasAccess: boolean; secondsLeft: number; lifetime: 
 export function sessionState(get: (name: string) => string | undefined): SessionState {
   const access = get(ACCESS_COOKIE);
   const [expiresAt, lifetime] = (get(EXPIRY_COOKIE) ?? "").split(":").map(Number);
-  if (!access) return { hasAccess: false, secondsLeft: -Infinity, lifetime: lifetime > 0 ? lifetime : DEFAULT_LIFETIME };
-  if (expiresAt > 0) return { hasAccess: true, secondsLeft: expiresAt - nowSeconds(), lifetime: lifetime > 0 ? lifetime : DEFAULT_LIFETIME };
-  // Sessions from before the expiry cookie: fall back to the token's own `exp`.
+  const assumed = defaultLifetime();
+  if (!access) return { hasAccess: false, secondsLeft: -Infinity, lifetime: lifetime > 0 ? lifetime : assumed };
+  if (expiresAt > 0) return { hasAccess: true, secondsLeft: expiresAt - nowSeconds(), lifetime: lifetime > 0 ? lifetime : assumed };
+  // No expiry cookie: fall back to the token's own `exp`.
   const exp = jwtClaims(access)?.exp;
-  return { hasAccess: true, secondsLeft: typeof exp === "number" ? exp - nowSeconds() : -Infinity, lifetime: DEFAULT_LIFETIME };
+  return { hasAccess: true, secondsLeft: typeof exp === "number" ? exp - nowSeconds() : -Infinity, lifetime: assumed };
 }
 
 export function sessionCookieOptions(maxAge: number, httpOnly = true) {
@@ -92,8 +86,9 @@ export function sessionCookieOptions(maxAge: number, httpOnly = true) {
   };
 }
 
+/** The refresh cookie lives as long as a refresh token is valid. */
 export function refreshCookieMaxAge(): number {
-  return REFRESH_MAX_AGE;
+  return refreshTtlDays() * 24 * 60 * 60;
 }
 
 /** Anything with a Next-style `cookies.set/delete` (response cookies, `cookies()` in actions/route handlers). */
@@ -121,71 +116,38 @@ export function clearSessionCookies(jar: CookieJar) {
 export type LoginResult = { ok: true; tokens: TokenPair } | { ok: false; error: string };
 
 export async function backendLogin(email: string, password: string): Promise<LoginResult> {
-  let res: Response;
   try {
-    res = await fetch(`${apiPrefix()}/public/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-      cache: "no-store",
-    });
-  } catch {
-    return { ok: false, error: "Cannot reach the backend. Check NEXT_PUBLIC_API_BASE_URL and that the API is running." };
+    return { ok: true, tokens: await login(email, password) };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { ok: false, error: err.status === 401 ? "Invalid email or password." : err.message || "Login failed." };
+    }
+    // Not an API error: the database is unreachable, a migration is missing, ...
+    console.error("[auth] login failed:", err);
+    return { ok: false, error: "Sign-in is unavailable right now. Please try again shortly." };
   }
-  const json = (await res.json().catch(() => ({}))) as { message?: string; data?: Partial<TokenPair> };
-  if (!res.ok) {
-    return { ok: false, error: res.status === 401 ? "Invalid email or password." : json.message || "Login failed." };
-  }
-  if (!json.data?.accessToken || !json.data.refreshToken) {
-    return { ok: false, error: "Unexpected response from the backend." };
-  }
-  return { ok: true, tokens: { accessToken: json.data.accessToken, refreshToken: json.data.refreshToken } };
 }
 
 /**
- * - `invalid`: the backend rejected the refresh token (expired, revoked, unknown) — the session is over.
- * - `unavailable`: the backend could not be reached or failed — keep the cookies and try again later.
+ * - `invalid`: the refresh token was rejected (expired, revoked, unknown) — the session is over.
+ * - `unavailable`: the server could not answer (database down, misconfiguration) — keep the cookies and try again later.
  */
 export type RefreshResult = { ok: true; tokens: TokenPair } | { ok: false; reason: "invalid" | "unavailable" };
 
 async function requestRefresh(refreshToken: string): Promise<RefreshResult> {
-  let res: Response;
   try {
-    res = await fetch(`${apiPrefix()}/public/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-      cache: "no-store",
-    });
+    return { ok: true, tokens: await refresh(refreshToken) };
   } catch (err) {
-    console.warn("[auth] refresh failed: backend unreachable -", err instanceof Error ? err.message : err);
-    return { ok: false, reason: "unavailable" };
-  }
-  const text = await res.text();
-  let json: { message?: string; data?: Partial<TokenPair> } = {};
-  try {
-    json = JSON.parse(text);
-  } catch {
-    /* non-JSON (proxy/firewall page) */
-  }
-  if (!res.ok) {
-    // A Cloudflare block page is also a 403, but it is not JSON from the API — treat that as unavailable.
-    const fromApi = (res.headers.get("content-type") ?? "").includes("application/json");
-    const invalid = res.status === 401 || (fromApi && (res.status === 400 || res.status === 403));
+    const invalid = err instanceof ApiError && (err.status === 400 || err.status === 401 || err.status === 403);
     console.warn(
-      `[auth] refresh failed: ${res.status} ${json.message ?? text.slice(0, 120)} -> ${invalid ? "session ended" : "will retry"}`
+      `[auth] refresh failed: ${err instanceof Error ? err.message : err} -> ${invalid ? "session ended" : "will retry"}`
     );
     return { ok: false, reason: invalid ? "invalid" : "unavailable" };
   }
-  if (!json.data?.accessToken || !json.data.refreshToken) {
-    console.warn("[auth] refresh failed: response has no token pair -", text.slice(0, 200));
-    return { ok: false, reason: "unavailable" };
-  }
-  return { ok: true, tokens: { accessToken: json.data.accessToken, refreshToken: json.data.refreshToken } };
 }
 
 // Requests that still carry the old refresh token (sent before the browser stored the new one) get the
-// pair that token was already exchanged for, instead of replaying it and revoking every session.
+// pair that token was already exchanged for, instead of replaying it.
 const ROTATION_GRACE_MS = 60_000;
 const rotations = new Map<string, Promise<RefreshResult>>();
 
@@ -194,8 +156,10 @@ export function backendRefresh(refreshToken: string): Promise<RefreshResult> {
   if (existing) return existing;
   const promise = requestRefresh(refreshToken).then((result) => {
     // Only successful rotations are remembered; failures may be retried right away.
-    if (result.ok) setTimeout(() => rotations.delete(refreshToken), ROTATION_GRACE_MS);
-    else rotations.delete(refreshToken);
+    if (result.ok) {
+      const timer = setTimeout(() => rotations.delete(refreshToken), ROTATION_GRACE_MS);
+      (timer as { unref?: () => void }).unref?.(); // never keep a process alive just for this
+    } else rotations.delete(refreshToken);
     return result;
   });
   rotations.set(refreshToken, promise);

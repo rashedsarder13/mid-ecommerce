@@ -1,20 +1,16 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { ACCESS_COOKIE, ADMIN_PATH_HEADER, RETRY_COOKIE, apiPrefix } from "@/lib/server/session";
+import { ACCESS_COOKIE, ADMIN_PATH_HEADER, RETRY_COOKIE } from "@/lib/server/session";
+import { ApiError, type Pagination } from "@/server/http";
+import { dispatch, type DispatchResult } from "@/server/router";
+
+export { ApiError };
+export type { Pagination };
 
 export const STOREFRONT_TAG = "storefront";
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number
-  ) {
-    super(message);
-  }
-}
-
-export type Pagination = { totalItems: number; totalPages: number; currentPage: number; pageSize: number };
 export type ApiResult<T> = { data: T; pagination?: Pagination; message?: string };
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -24,86 +20,67 @@ type RequestOptions = {
   query?: Query;
   body?: unknown;
   formData?: FormData;
-  /** Seconds the response may be served from Next's data cache (public reads only). */
+  /** Public reads only: 0 skips the data cache (for personal data); anything else uses the default 60 s. */
   revalidate?: number;
 };
 
-function buildUrl(path: string, query?: Query): string {
-  const url = new URL(`${apiPrefix()}${path}`);
-  for (const [key, value] of Object.entries(query ?? {})) {
-    if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
+/** Seconds a public read may be served from Next's data cache before it is refreshed. */
+const PUBLIC_REVALIDATE_SECONDS = 60;
+
+/** Turns a dispatched response into a result, or throws the ApiError its status stands for. */
+function unwrap<T>(res: DispatchResult): ApiResult<T> {
+  if (res.status < 200 || res.status >= 300) {
+    throw new ApiError(res.json.message || `Request failed (${res.status})`, res.status);
   }
-  return url.toString();
+  return { data: res.json.data as T, pagination: res.json.pagination, message: res.json.message };
 }
 
 async function request<T>(path: string, options: RequestOptions, token?: string): Promise<ApiResult<T>> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  let body: BodyInit | undefined;
-  if (options.formData) {
-    body = options.formData; // fetch sets the multipart boundary itself
-  } else if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    body = JSON.stringify(options.body);
-  }
-
-  const cacheOptions: RequestInit =
-    options.revalidate !== undefined
-      ? { next: { revalidate: options.revalidate, tags: [STOREFRONT_TAG] } }
-      : { cache: "no-store" };
-
-  let res: Response;
-  try {
-    res = await fetch(buildUrl(path, options.query), {
-      method: options.method ?? "GET",
-      headers,
-      body,
-      ...cacheOptions,
-    });
-  } catch {
-    throw new ApiError("Cannot reach the backend API. Check NEXT_PUBLIC_API_BASE_URL and that the API is running.", 503);
-  }
-
-  const text = await res.text();
-  let json: { data?: T; message?: string; pagination?: Pagination } = {};
-  if (text) {
-    try {
-      json = JSON.parse(text);
-    } catch {
-      /* non-JSON error page */
-    }
-  }
-
-  if (!res.ok) {
-    if (!json.message) {
-      // Non-JSON error (e.g. a proxy/firewall block page) — log where it came from so it's traceable in server logs.
-      console.error(`[api] ${options.method ?? "GET"} ${path} -> ${res.status} (non-JSON response)`, {
-        server: res.headers.get("server"),
-        cfRay: res.headers.get("cf-ray"),
-        body: text.slice(0, 300),
-      });
-    }
-    const blockedByCloudflare = !json.message && res.headers.get("server")?.toLowerCase() === "cloudflare";
-    throw new ApiError(
-      json.message ||
-        (blockedByCloudflare
-          ? `Request blocked by Cloudflare in front of the API (${res.status}). Allow this server's traffic in the API domain's Cloudflare security settings.`
-          : `Request failed (${res.status})`),
-      res.status
-    );
-  }
-  return { data: json.data as T, pagination: json.pagination, message: json.message };
-}
-
-/** Storefront / public endpoints — no token, cached briefly and tagged for on-demand revalidation. */
-export function publicApi<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
-  return request<T>(path, { revalidate: options.method && options.method !== "GET" ? undefined : 60, ...options });
+  const res = await dispatch({
+    method: options.method ?? "GET",
+    path,
+    query: options.query,
+    body: options.body,
+    formData: options.formData,
+    token,
+  });
+  return unwrap<T>(res);
 }
 
 /**
- * Admin endpoints — attaches the session's access token. If the backend rejects it (401), the session
- * is refreshed once through /admin/session and the admin comes back to the same page; a second 401
+ * Public GETs go through the data cache: key = path + the sorted query, 60 s, tagged for on-demand
+ * revalidation. Defined once at module level — `unstable_cache` must not be recreated per request.
+ * A 5xx throws from inside, so a failure is never cached; 2xx and 4xx (e.g. a 404) are.
+ */
+const cachedPublicGet = unstable_cache(
+  async (path: string, queryKey: string): Promise<DispatchResult> => {
+    const res = await dispatch({ path, query: Object.fromEntries(JSON.parse(queryKey) as [string, string][]) });
+    if (res.status >= 500) throw new ApiError(res.json.message || `Request failed (${res.status})`, res.status);
+    return res;
+  },
+  ["storefront-api"],
+  { revalidate: PUBLIC_REVALIDATE_SECONDS, tags: [STOREFRONT_TAG] }
+);
+
+/** Stable cache key for a query: non-empty values only, sorted by name. */
+function queryKey(query: Query | undefined): string {
+  const entries = Object.entries(query ?? {})
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([key, value]): [string, string] => [key, String(value)])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify(entries);
+}
+
+/** Storefront / public endpoints — no token; GETs are cached briefly and tagged for on-demand revalidation. */
+export async function publicApi<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
+  const isRead = !options.method || options.method === "GET";
+  if (!isRead || options.revalidate === 0) return request<T>(path, options);
+  return unwrap<T>(await cachedPublicGet(path, queryKey(options.query)));
+}
+
+/**
+ * Admin endpoints — attaches the session's access token. If it is rejected (401), the session is
+ * refreshed once through /admin/session and the admin comes back to the same page; a second 401
  * right after a refresh goes to the login page.
  */
 export async function adminApi<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
@@ -125,7 +102,7 @@ export async function adminApi<T>(path: string, options: RequestOptions = {}): P
   }
 }
 
-/** Fetch every page of a paginated admin/public list (backend caps `limit` at 100). */
+/** Fetch every page of a paginated admin/public list (`limit` is capped at 100). */
 export async function fetchAllPages<T>(
   fetchPage: (page: number, limit: number) => Promise<ApiResult<T[]>>,
   maxPages = 20

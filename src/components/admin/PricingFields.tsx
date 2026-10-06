@@ -4,7 +4,7 @@ import { FieldError } from "@/components/ui/FieldError";
 import { DISCOUNT_TYPES, DiscountType, editPriceField, livePriceError, PriceErrors, PriceFields } from "@/lib/pricing";
 
 type Props = {
-  /** Prefix for input ids (e.g. "pf" → pf-price, pf-selling, pf-discount-type, pf-discount). */
+  /** Prefix for input ids (e.g. "pf" → pf-selling, pf-price, pf-discount-type, pf-discount). */
   idPrefix: string;
   value: PriceFields;
   onChange: (next: PriceFields) => void;
@@ -14,7 +14,7 @@ type Props = {
   compact?: boolean;
 };
 
-/** Price → Selling Price → Discount Type → Discount, with selling price and discount kept in sync. */
+/** Selling Price → Regular Price (optional) → Discount Type → Discount, with selling price and discount kept in sync. */
 export function PricingFields({ idPrefix, value, onChange, errors = {}, disabled = false, compact = false }: Props) {
   const input = compact
     ? "w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
@@ -25,30 +25,15 @@ export function PricingFields({ idPrefix, value, onChange, errors = {}, disabled
 
   const sellingError = errors.sellingPrice ?? (disabled ? undefined : livePriceError(value));
   const isPercent = value.discountType === "percentage";
+  // A discount only exists relative to a regular price.
+  const noRegular = !(Number(value.price) > 0);
+  const discountOff = disabled || noRegular;
   const shown = (v: string) => (disabled ? "" : v);
   const edit = <K extends "price" | "sellingPrice" | "discount">(key: K) =>
     (e: React.ChangeEvent<HTMLInputElement>) => onChange(editPriceField(value, key, e.target.value));
 
   return (
     <div className={`grid grid-cols-2 lg:grid-cols-4 ${compact ? "gap-2" : "gap-4"}`}>
-      <div>
-        <label htmlFor={`${idPrefix}-price`} className={label}>
-          Price (BDT) {!disabled && "*"}
-        </label>
-        <input
-          id={`${idPrefix}-price`}
-          type="number"
-          min="0"
-          inputMode="decimal"
-          placeholder="e.g. 1200"
-          value={shown(value.price)}
-          onChange={edit("price")}
-          disabled={disabled}
-          aria-invalid={!!errors.price}
-          className={`${input} ${border(errors.price)} ${state}`}
-        />
-        <FieldError message={errors.price} />
-      </div>
       <div>
         <label htmlFor={`${idPrefix}-selling`} className={label}>
           Selling Price (BDT) {!disabled && "*"}
@@ -68,6 +53,24 @@ export function PricingFields({ idPrefix, value, onChange, errors = {}, disabled
         <FieldError message={sellingError} />
       </div>
       <div>
+        <label htmlFor={`${idPrefix}-price`} className={label}>
+          Regular Price (BDT)
+        </label>
+        <input
+          id={`${idPrefix}-price`}
+          type="number"
+          min="0"
+          inputMode="decimal"
+          placeholder="Optional, e.g. 1200"
+          value={shown(value.price)}
+          onChange={edit("price")}
+          disabled={disabled}
+          aria-invalid={!!errors.price}
+          className={`${input} ${border(errors.price)} ${state}`}
+        />
+        <FieldError message={errors.price} />
+      </div>
+      <div>
         <label htmlFor={`${idPrefix}-discount-type`} className={label}>
           Discount Type
         </label>
@@ -75,7 +78,7 @@ export function PricingFields({ idPrefix, value, onChange, errors = {}, disabled
           id={`${idPrefix}-discount-type`}
           value={value.discountType}
           onChange={(e) => onChange(editPriceField(value, "discountType", e.target.value as DiscountType))}
-          disabled={disabled}
+          disabled={discountOff}
           className={`${input} border-sand bg-white ${state}`}
         >
           {DISCOUNT_TYPES.map((t) => (
@@ -96,10 +99,10 @@ export function PricingFields({ idPrefix, value, onChange, errors = {}, disabled
             min="0"
             max={isPercent ? "99.99" : undefined}
             inputMode="decimal"
-            placeholder={isPercent ? "e.g. 20" : "e.g. 250"}
+            placeholder={noRegular ? "Regular price first" : isPercent ? "e.g. 20" : "e.g. 250"}
             value={shown(value.discount)}
             onChange={edit("discount")}
-            disabled={disabled}
+            disabled={discountOff}
             aria-invalid={!!errors.discount}
             className={`${input} pr-9 ${border(errors.discount)} ${state}`}
           />

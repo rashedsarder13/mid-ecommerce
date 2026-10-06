@@ -7,10 +7,15 @@ import { ProductDetailClient } from "@/components/product/ProductDetailClient";
 import { SimilarProducts } from "@/components/product/SimilarProducts";
 import { ScrollToTop } from "@/components/ui/ScrollToTop";
 import { mediaUrl } from "@/lib/media";
+import { BRAND } from "@/lib/brand";
 import { SITE_NAME, plainText, siteOrigin } from "@/lib/seo";
 
-const DEFAULT_DESCRIPTION =
-  "Premium merino, cotton, acrylic and chunky yarns for knitters and crocheters across Bangladesh. Cash on delivery, nationwide shipping.";
+const DEFAULT_DESCRIPTION = BRAND.description;
+
+/** Structured data wants absolute image URLs (uploaded media is served from `/media/...`). */
+function absoluteUrl(url: string): string {
+  return url.startsWith("/") && !url.startsWith("//") ? `${siteOrigin()}${url}` : url;
+}
 
 /** Streams in after the main product so the extra backend round trip doesn't block the page. */
 async function SimilarProductsSection({ product }: { product: Product }) {
@@ -67,7 +72,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
-    image: product.images.slice(0, 5).map(mediaUrl),
+    image: product.images.slice(0, 5).map((image) => absoluteUrl(mediaUrl(image))),
     description: plainText(product.description, 500) || undefined,
     sku: sku || undefined,
     brand: { "@type": "Brand", name: SITE_NAME },

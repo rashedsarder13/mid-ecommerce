@@ -16,12 +16,14 @@ import {
   ExternalLink,
   Users,
   KeyRound,
+  MessageCircle,
 } from "lucide-react";
 import { useState } from "react";
 import { logoutAction } from "@/lib/actions/auth";
 import { Logo } from "@/components/ui/Logo";
 import { AnimatedMenuButton } from "@/components/ui/AnimatedMenuButton";
 import { SessionKeeper } from "@/components/admin/SessionKeeper";
+import { useChatUnread } from "@/components/chat/useChatUnread";
 
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
@@ -29,6 +31,7 @@ const NAV = [
   { href: "/admin/variants", label: "Variants", icon: Layers },
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
+  { href: "/admin/chat", label: "Live Chat", icon: MessageCircle },
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/home-sections", label: "Home Sections", icon: LayoutTemplate },
   { href: "/admin/hero-slides", label: "Hero Slides", icon: GalleryHorizontal },
@@ -36,12 +39,21 @@ const NAV = [
   { href: "/admin/settings", label: "Store Settings", icon: Settings },
 ];
 
-function NavLinks({ activePath, onNavigate }: { activePath: string; onNavigate: (href: string) => void }) {
+function NavLinks({
+  activePath,
+  onNavigate,
+  chatUnread,
+}: {
+  activePath: string;
+  onNavigate: (href: string) => void;
+  chatUnread: number;
+}) {
   return (
     <nav className="flex flex-col gap-1">
       {NAV.map((item) => {
         const active = item.href === "/admin" ? activePath === "/admin" : activePath.startsWith(item.href);
         const Icon = item.icon;
+        const badge = item.href === "/admin/chat" ? chatUnread : 0;
         return (
           <Link
             key={item.href}
@@ -52,6 +64,14 @@ function NavLinks({ activePath, onNavigate }: { activePath: string; onNavigate: 
             }`}
           >
             <Icon size={18} /> {item.label}
+            {badge > 0 && (
+              <span
+                className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-[11px] font-bold leading-none text-ink"
+                aria-label={`${badge} unread chat ${badge === 1 ? "message" : "messages"}`}
+              >
+                {badge > 99 ? "99+" : badge}
+              </span>
+            )}
           </Link>
         );
       })}
@@ -61,6 +81,7 @@ function NavLinks({ activePath, onNavigate }: { activePath: string; onNavigate: 
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const chatUnread = useChatUnread();
   const [mobileOpen, setMobileOpen] = useState(false);
   // The clicked item lights up immediately; the URL catches up when navigation commits.
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -79,7 +100,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex">
       <aside className="hidden lg:flex flex-col w-64 shrink-0 bg-white border-r border-black/5 p-5 gap-6 sticky top-0 h-screen self-start overflow-y-auto">
         <Logo className="h-11" priority />
-        <NavLinks activePath={activePath} onNavigate={navigate} />
+        <NavLinks activePath={activePath} onNavigate={navigate} chatUnread={chatUnread} />
         <div className="mt-auto flex flex-col gap-2">
           <Link
             href="/"
@@ -111,7 +132,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="lg:hidden flex items-center justify-between surface !border-x-0 !border-t-0 px-4 py-3 sticky top-0 z-30">
           <Logo className="h-9" priority />
-          <AnimatedMenuButton open={mobileOpen} onClick={() => setMobileOpen((o) => !o)} label="admin menu" />
+          <div className="relative">
+            <AnimatedMenuButton open={mobileOpen} onClick={() => setMobileOpen((o) => !o)} label="admin menu" />
+            {chatUnread > 0 && !mobileOpen && (
+              <span className="pointer-events-none absolute right-1 top-1 size-2.5 rounded-full bg-gold ring-2 ring-white" aria-hidden="true" />
+            )}
+          </div>
         </header>
 
         <div className="fixed inset-0 z-50 lg:hidden pointer-events-none" aria-hidden={!mobileOpen}>
@@ -130,7 +156,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Logo className="h-9" />
               <AnimatedMenuButton open onClick={() => setMobileOpen(false)} label="admin menu" />
             </div>
-            <NavLinks activePath={activePath} onNavigate={navigate} />
+            <NavLinks activePath={activePath} onNavigate={navigate} chatUnread={chatUnread} />
             <div className="mt-auto flex flex-col gap-2">
               <Link
                 href="/"

@@ -62,8 +62,8 @@ export async function proxy(request: NextRequest) {
   // Page load or Server Action with an expired access token: trade the refresh token for a new pair.
   const result = await backendRefresh(refresh);
   if (!result.ok) {
-    // Only a rejected refresh token ends the session. If the API is unreachable, keep the cookies so the
-    // next request can try again; the page itself shows the API error.
+    // Only a rejected refresh token ends the session. If the database is unreachable, keep the cookies so the
+    // next request can try again; the page itself shows the error.
     return result.reason === "invalid" ? redirectToLogin(request) : pass(request);
   }
 

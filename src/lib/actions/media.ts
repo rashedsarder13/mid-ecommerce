@@ -6,13 +6,13 @@ import { toStoredPath } from "@/lib/media";
 export type UploadResult = { ok: true; url: string } | { ok: false; error: string };
 
 const MAX_BYTES = 10 * 1024 * 1024;
-// Folders the backend accepts inside its public directory.
+// Folders the media API accepts (files are served back at `/media/<folder>/<file>`).
 const FOLDERS = ["categories", "brands", "products", "slides", "settings"];
 
 /**
- * Upload an image to the backend (`POST /admin-app/media`, saved in `public/<folder>/`).
+ * Upload an image through the media API (`POST /admin-app/media`, stored in the database and served at `/media/<folder>/<file>`).
  * Resolves with the folder-relative path (e.g. `settings/logo_840ef42.png`) to store on the record;
- * pass `previous_path` to have the backend delete the image being replaced.
+ * pass `previous_path` to have the API delete the image being replaced.
  */
 export async function uploadImageAction(formData: FormData): Promise<UploadResult> {
   const file = formData.get("file");

@@ -1,89 +1,195 @@
-# WEAVER'S — The Artist of Yarn (Frontend Prototype)
+# Sutora — Yarn & Craft Studio
 
-A mobile-first ecommerce storefront and admin panel prototype for a yarn & crafting brand, built with Next.js. The storefront and admin panel are integrated with the Weavers backend API (see "Backend integration" below).
+Sutora is an online shop for yarns, hooks and needles, built for sellers in Bangladesh. It is one Next.js app that contains the public storefront, the admin panel and a built-in live chat. Customers check out as guests and pay cash on delivery; every price is in BDT. All data lives in one Postgres database (Neon), and the same API that runs the app is also available over HTTP for mobile apps and integrations.
 
-## Stack
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Quick start](#quick-start)
+- [Scripts](#scripts)
+- [Architecture](#architecture)
+- [Business rules that matter](#business-rules-that-matter)
+- [More documentation](#more-documentation)
+- [Known limitations](#known-limitations)
 
-- **Next.js 16 (App Router, Turbopack)** + **TypeScript** — the project had no existing framework, so this was chosen as a modern, widely-used full-stack React framework that lets a single codebase serve both the storefront and the admin panel (including server-only credential checks) without a separate backend service.
-- **Tailwind CSS v4** for styling/design tokens.
-- **Zustand** (with `persist`) for client-side cart and wishlist state, backed by `localStorage`.
-- **lucide-react** for icons.
-- Server Actions for all admin/checkout mutations (no separate REST layer needed for a prototype; see "API integration" below for how this maps to real APIs).
+## Features
 
-## Getting started
+**Storefront**
 
-```bash
-npm install
-cp .env.example .env.local   # then edit values
-npm run dev
+- Home page with an admin-managed hero slider, a category menu in the header and up to 6 "home sections" (a category with its newest products and a custom label).
+- Product list with search, category filter and sorting; product pages with a gallery, variant picker (for example colour or weight), live stock status and similar products.
+- Cart drawer and wishlist, kept in the shopper's browser (no account needed).
+- Guest checkout with cash on delivery, delivery area (Inside / Outside Dhaka) and a returning-customer prefill by phone number.
+- Policy pages (shipping, returns, privacy, terms) that you edit in the admin panel.
+- `sitemap.xml`, `robots.txt`, canonical links and a social share image.
+- A live chat button on every shop page (hidden on checkout).
+
+**Admin panel (`/admin`)**
+
+- Dashboard: sales for today, yesterday, 7 and 30 days, orders by status, top products, recent orders.
+- Products (variants, SKUs, stock, active on/off, rich-text description, image upload), categories, variant options (Colour, Weight, ...), home sections, hero slides, CMS pages and store settings (logo, phone, email, address).
+- Orders: search, filters, status and payment status changes, printable packing invoices. Customers list with order totals.
+- Live Chat inbox with unread badge and optional desktop alerts.
+- Change password; sessions refresh automatically while a page is open.
+
+**Live chat**
+
+Built in, no third-party account. Optional switch to Tawk.to. See [docs/CHAT.md](docs/CHAT.md).
+
+**API**
+
+The in-process API is also exposed at `/api/v1/ecommerce-svc/...` (Bearer-token auth for admin routes). See [docs/API.md](docs/API.md).
+
+## Tech stack
+
+- **Next.js 16** (App Router, Server Components and Server Actions), **React 19**, TypeScript
+- **Tailwind CSS v4**; fonts Fraunces and Plus Jakarta Sans via `next/font/google`
+- **Postgres on Neon**, through `@neondatabase/serverless` (WebSocket pool); plain `pg` is used automatically for a non-Neon database such as a local Postgres
+- **jose** for admin JWTs, `node:crypto` scrypt for password hashes
+- Zustand (cart, wishlist), TanStack Query, Tiptap (rich-text editor), `sanitize-html`, lucide-react icons
+
+> This project targets a Next.js version with breaking changes compared to older releases (for example `src/proxy.ts` replaces `middleware.ts`). Before changing framework-level code, read the matching guide in `node_modules/next/dist/docs/`. See [AGENTS.md](AGENTS.md).
+
+## Quick start
+
+Needs Node.js **22.9 or newer**, npm, and a free [Neon](https://neon.tech) account. The longer step-by-step version, including Neon, Vercel and troubleshooting, is in [docs/SETUP.md](docs/SETUP.md).
+
+1. **Install dependencies**
+
+   ```bash
+   npm install
+   ```
+
+2. **Create a Neon project** and copy its **pooled** connection string (the host contains `-pooler`). Singapore is the closest region to Bangladesh.
+
+3. **Create `.env.local`** from the template and fill it in:
+
+   ```bash
+   cp .env.example .env.local        # PowerShell: Copy-Item .env.example .env.local
+   ```
+
+   | Variable | What to put |
+   | --- | --- |
+   | `DATABASE_URL` | The pooled Neon connection string |
+   | `JWT_SECRET` | At least 32 random characters. Generate one: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+   | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Your first admin login (password at least 8 characters). Only used by `npm run db:seed` |
+   | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` locally, your real `https://...` domain in production |
+
+4. **Create the tables**
+
+   ```bash
+   npm run db:migrate
+   ```
+
+5. **Load the demo store and your admin account**
+
+   ```bash
+   npm run db:seed
+   ```
+
+   Add `-- --demo-orders` for a guided tour with 8 demo customers and 16 demo orders:
+   `npm run db:seed -- --demo-orders`.
+   **Warning:** `npm run db:seed -- --reset` deletes all store data (orders, customers, products, categories, settings, pages, images and chat conversations) before seeding. Admin accounts are kept. Never run it against a live shop.
+
+6. **Start the app**
+
+   ```bash
+   npm run dev
+   ```
+
+7. Open <http://localhost:3000> for the shop and <http://localhost:3000/admin> for the admin panel. Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run build` | Production build |
+| `npm run start` | Run the production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `next typegen` then `tsc --noEmit` |
+| `npm run db:migrate` | Apply new SQL files from `db/migrations/` (safe to repeat; applied files are skipped) |
+| `npm run db:seed` | Demo catalogue, settings and first admin. Flags after `--`: `--demo-orders`, `--reset`, `--reset-admins`, `--help` |
+| `npm run admin:create -- <email> <password> [name]` | Create an admin, or reset the password of an existing one (also revokes that admin's refresh tokens) |
+
+The three `db:*` / `admin:*` scripts read `.env` and then `.env.local`. A value passed on the command line wins over both files, for example `DATABASE_URL=... npm run db:migrate`.
+
+## Architecture
+
+```
+ Browser
+   │
+   ├─ Storefront and admin pages (React Server Components, Server Actions)
+   │     reads:  src/lib/repository.ts        writes: src/lib/actions/*
+   │            │
+   │            ▼
+   │     src/lib/server/api.ts     publicApi() / adminApi()      (a function call, no HTTP hop)
+   │            │
+   │            ▼
+   │     dispatch()                src/server/router.ts          (route table, admin JWT check)
+   │            │
+   │            ▼
+   │     modules                   src/server/modules/*.ts  (+ catalog/, sales/, chat/, auth/)
+   │            │
+   │            ▼
+   │     src/server/db.ts  ───────►  Postgres (Neon)
+   │
+   ├─ /api/v1/ecommerce-svc/...    REST adapter: the same dispatch() over HTTP, for external clients
+   ├─ /media/<folder>/<file>       images, read from the `media` table
+   └─ /api/chat, /api/chat/messages  visitor chat (cookie identity), shares src/server/chat/service.ts
 ```
 
-Visit `http://localhost:3000` for the storefront and `http://localhost:3000/admin` for the admin panel.
+**One API, two doors.** Every endpoint is a `Route` (method, pattern, auth, handler) in `src/server/modules/*.ts`. `dispatch()` in `src/server/router.ts` matches a request to a route, checks the admin token when the route is `admin`, runs the handler and returns the standard `{ data, pagination?, message? }` JSON. The pages call `dispatch()` directly through `src/lib/server/api.ts`. The REST adapter at `src/app/api/v1/ecommerce-svc/[...path]/route.ts` calls the very same function, so the HTTP API can never drift from what the app uses. Details: [docs/API.md](docs/API.md).
 
-### Environment variables (`.env.local`)
+**Media.** Uploaded images are stored in Postgres (`media` table, `bytea`) and served by `src/app/media/[...path]/route.ts` at `/media/<folder>/<file>` with a one-year immutable cache header. Records store the folder-relative path such as `products/merino-ruby_9f3a1c2b.webp`. Only PNG, JPEG, WebP, GIF and AVIF up to 10 MB are accepted (checked by MIME type and file signature); SVG uploads are refused.
 
-See `.env.example`.
+**Admin authentication.**
 
-- `NEXT_PUBLIC_API_BASE_URL` (required) — the backend API including its `/api` prefix, e.g. `http://localhost:3060/api`. The backend (`taghyeer-weavers`) must be running with its database, and Data and admin calls are made server-side. Uploaded files are shown from `<origin of NEXT_PUBLIC_API_BASE_URL>/public/<path>` (admin uploads use `POST /admin-app/media`; folders: categories, brands, products, slides, settings), and records store the returned folder-relative path such as `products/shirt_ab12.webp`.
-- `API_SERVICE_NAME` (optional) — the backend`s `SERVICE_NAME` (default `ecommerce`).
+- Sign-in creates a short-lived **access token** (HS256 JWT signed with `JWT_SECRET`, 15 minutes by default) and a **refresh token** (random, stored only as a SHA-256 hash, 30 days by default). Both are kept in httpOnly cookies (`sutora_admin_access`, `sutora_admin_refresh`).
+- Refresh tokens **rotate**: each one works once. Presenting a token that was already used (more than 60 seconds ago) is treated as theft and signs that admin out everywhere. The 60-second grace absorbs parallel refreshes from several tabs.
+- `src/proxy.ts` guards `/admin/*`. It redirects to `/admin/login` when there is no session and refreshes an expired access token when a page is opened. It only looks at the cookies; the API verifies the token signature on every admin call.
+- `SessionKeeper` (a client component in the admin shell) refreshes the session shortly before it expires while an admin page is open, one tab at a time (Web Lock `sutora-admin-session`), through `POST /admin/session`.
+- Changing a password revokes every refresh token of that admin.
 
-The admin panel signs in with an **admin account created in the backend** (`npm run admin:create -- <email> <password>` in the backend repo).
+**Caching.** Storefront reads (`publicApi` GETs) are cached for 60 seconds with the tag `storefront`, keyed by path and query. Admin writes (Server Actions) call `revalidateStorefront()`, and the REST adapter revalidates the same tag after any successful write, so edits show up immediately. Admin reads are never cached.
 
+**Folder map**
 
-## Backend integration
+```
+db/migrations/           SQL migrations (0001_init.sql, 0002_chat.sql)
+scripts/                 db-migrate.mjs, db-seed.mjs, create-admin.mjs (+ lib/: driver, demo data, demo artwork)
+docs/                    SETUP.md, API.md, CHAT.md, brand/ (logo files and brand guide)
+src/app/(storefront)/    shop pages
+src/app/admin/           admin login, dashboard pages, invoices, /admin/session refresh route
+src/app/api/             REST adapter (v1/ecommerce-svc) and visitor chat routes
+src/app/media/           image serving route
+src/proxy.ts             admin route guard and session refresh
+src/lib/                 repository.ts (reads), actions/ (writes), server/ (api, session, mappers), brand.ts, delivery.ts, seo.ts, media.ts
+src/server/              router.ts, http.ts, db.ts, modules/ (endpoints), catalog/, sales/, chat/, auth/
+src/components/          storefront, admin, chat, product, layout and shared UI components
+```
 
-All data goes through `src/lib/repository.ts` (reads) and the Server Actions in `src/lib/actions/*` (writes), which call the backend through `src/lib/server/api.ts`. Backend rows are converted to the UI types in `src/lib/server/mappers.ts`.
+## Business rules that matter
 
-- **Auth** — `/admin/login` posts to `POST /public/auth/login`; the JWT access token and rotating refresh token are stored in httpOnly cookies. `src/proxy.ts` refreshes an expired access token (`POST /public/auth/refresh`) before admin pages load; a failed refresh sends the admin back to the login page.
-- **Storefront (`user-app` / `public`)** — categories, header categories, products (list, by category, by slug), settings (logo/contact/hero sliders), CMS pages (`/privacy`, `/terms`, `/returns`, `/shipping` render the backend page with that slug when it exists) and order creation (`POST /public/orders`, cash on delivery).
-- **Admin (`admin-app`)** — variant options (`/admin/variants`: attributes and their values, picked by the product form's searchable dropdowns), homepage sections (`/admin/home-sections`: up to 6 feature categories with serial and a custom label saved in the category's `campaigns` field, shown on the home page from `GET /user-app/products/feature-categories`), dashboard report, products (with attributes and variants), categories (+ header/"featured" selection), orders (list, detail, status), settings and hero slides (`sliders`), and image upload (`/admin-app/media`).
-- **Not in the UI** — brands, coupons, pages management, attribute management screens and bulk order status have backend endpoints but no screens here yet.
+- **Delivery charge** is fixed per area in `src/lib/delivery.ts`: **Inside Dhaka 80 BDT, Outside Dhaka 120 BDT.** The server uses this file to price every order and rejects a different amount. If you change a charge, also update the text in the default shipping policy (`src/lib/pages.ts`), any shipping page you edited in the admin panel, and the chat quick reply in `src/components/chat/AdminChatThread.tsx`.
+- **Prices.** Each variant has a **selling price** (what the customer pays) and an optional **regular price** (shown struck through when higher). Over the API the regular price is `price`, the discount is `discountType` + `discountValue`, and `salePrice` is the derived selling price. A discount of 0 is allowed.
+- **SKUs** are unique across the whole shop, ignoring upper/lower case. The admin form accepts new SKUs of 1 to 4 letters or digits and upper-cases them. The API itself accepts up to 32 characters of letters, digits, hyphens and underscores. SKUs are searchable in the shop and admin product search.
+- **Orders are priced by the server.** Prices and totals sent by a client are ignored; the server re-reads prices from the database, checks stock and decrements it in one transaction, and increases each product's sold count.
+- **Order statuses:** `pending`, `on_hold`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`, `returned`, `completed`. New orders start as `pending` with payment `pending` and method `CASH`. Payment statuses: `pending`, `paid`, `failed`, `refunded`, `partially_refunded`.
+- **Cancelled and returned orders** are "void": they do not count as revenue, and moving an order into one of these statuses puts its stock back and lowers the sold count. Moving it out again takes the stock again (never below zero).
+- **Customers are identified by phone number** (Bangladeshi mobile, 11 digits starting `01`, for example `01712345678`). A new order updates that customer's saved name and address.
+- **Invoice numbers** look like `SUT1001`: the prefix `SUT` (from `src/lib/brand.ts`) plus a counter that starts at 1001.
+- **Time zone.** Date filters and dashboard periods use Asia/Dhaka calendar days.
 
-### Things that differ from the old mock
+## More documentation
 
-- Every product needs a discount: the backend rejects a discount of 0, so the admin form requires a compare-at price above the selling price.
-- Product specifications and the per-product "featured" flag have no backend fields. "Featured Picks" on the home page shows best sellers; "featured categories" are the backend header categories (max 3).
-- Hero slides are an image plus a link (the backend stores only those).
-- Only backend data (logo, phone, email, address) is shown dynamically. Brand name, tagline, footer text and trust badges are static in the code; delivery charges (`DELIVERY_AREAS` in `src/lib/delivery.ts`) must match the backend.
-- The order-confirmation page shows the order this browser just placed (kept in sessionStorage) because order lookup is admin-only on the backend.
-- The backend does not recalculate order totals/prices, so the storefront submits them as-is.
+- [docs/SETUP.md](docs/SETUP.md) — Neon, local setup, environment variables, deploying to Vercel, backups, troubleshooting
+- [docs/API.md](docs/API.md) — every endpoint, authentication, errors and examples
+- [docs/CHAT.md](docs/CHAT.md) — how the live chat works, limits, privacy, switching to Tawk.to
+- [docs/brand/README.md](docs/brand/README.md) — logo files, colours, fonts and usage rules (brand copy lives in `src/lib/brand.ts`)
 
+## Known limitations
 
-## Cart & wishlist
-
-Cart and wishlist are guest-friendly and **only** stored in the browser (`localStorage` via Zustand `persist`), so no login is required to shop. They are not sent to the server until checkout is submitted.
-
-## Checkout & orders
-
-Checkout is guest-only. Submitting the form calls a Server Action (`createOrderAction`) which validates the customer fields, computes the delivery charge from the chosen delivery area (Inside / Outside Dhaka, `src/lib/delivery.ts`) and posts the order to `POST /public/orders` with `paymentMethod: CASH` and `orderArea: INSIDE | OUTSIDE` (the backend fixes the charge at 80 / 120 BDT and validates the totals). The backend has no remarks field, so the note is kept inside `orderAddress`. The customer is identified by mobile number, and `GET /public/users/phone/:phone` pre-fills the name and address for returning customers. The confirmation page shows the order summary held in this browser's sessionStorage.
-
-## Admin panel
-
-- `/admin/login` is a public login screen (email + password of a backend admin account); every other `/admin/*` route is guarded by `src/proxy.ts`, which checks the JWT session cookies and refreshes them when the access token expires.
-- Login and token refresh are done against the backend (`src/lib/actions/auth.ts`, `src/lib/server/session.ts`); credentials never reach client-side JavaScript.
-- Dashboard, Products, Categories (with featured-category picker, max 3), Hero Slides, Orders (with status updates) and Store Settings (logo/contact) read and write through the backend API.
-
-## Known limitations / what's intentionally out of scope for this phase
-
-- **No real product photography** — all product/category/hero images are generated, stable local SVG placeholders (`scripts/generate-placeholders.mjs`) rather than external stock photos, so the prototype never depends on network image hosts and never shows broken images. Replace the files in `public/products`, `public/categories`, and `public/hero` (or point `images` fields to real URLs via the admin panel) with real photography later. Background art SVGs intentionally carry **no baked-in text** — headings/labels are always rendered as real HTML on top (see Design Refresh below), so swapping an image never risks duplicated or misaligned captions.
-- **No real payment processing** — Cash on Delivery is the only method, as specified, and no payment gateway integration exists.
-- All prices are in BDT; there is no currency switcher.
-
-## Design refresh (logo, theme, navigation, motion)
-
-The storefront was restyled around the supplied brand logo:
-
-- **Logo** — the provided ink-line logo (`public/logo.png`, plus an icon-only crop at `public/logo-mark.png` and a generated favicon at `public/icon.png`) is used throughout via a single `<Logo>` component (`src/components/ui/Logo.tsx`), which also handles the inverted (white) variant used on dark surfaces like the footer.
-- **Theme colors** — the palette in `src/app/globals.css` was changed from the original oxblood (`#600C01`) to a warm terracotta/burnt-sienna system (`--color-brand: #B5502E`, with `--color-brand-dark`, `--color-ink`, `--color-cream`, `--color-sand`, `--color-gold`) chosen to sit naturally against the logo's black line art and read as warm/artisanal for a yarn brand. All existing `bg-brand` / `text-brand` / etc. Tailwind usages picked up the new palette automatically since only the CSS variables changed.
-- **Header structure** — split into two independent pieces: the main nav bar which is `sticky` with a glassmorphism treatment (`.glass-nav` in `globals.css`: translucent background + `backdrop-filter: blur`) so page content blurs through it while scrolling. Both the top bar and the footer share one dark "charcoal" background color (`--color-charcoal`) so they bookend the page consistently.
-- **Header search** — the always-visible desktop search field was replaced with a search icon (next to the wishlist/cart icons) that opens a small popover input on click (`src/components/layout/SearchPopover.tsx`). On mobile, tapping the search icon instead reveals a full-width search bar in its own row directly beneath the sticky nav (part of `SiteHeader`'s mobile markup), matching how a dedicated search section would look, but toggled rather than always-on.
-- **Logo & nav placement** — on desktop, the logo now sits *inside* the centered nav cluster (Logo + Home + Products + Categories + all three featured-category links), which is centered as one group using a `flex justify-center` row with the wishlist/cart/search icons absolutely positioned at the right edge (so icon width never skews the centering). On mobile, the logo is centered in the top bar between the hamburger and the search icon.
-- **Mobile navigation** — the hamburger is an animated 3-line-to-✕ button (`src/components/ui/AnimatedMenuButton.tsx`). The slide-in drawer (`src/components/layout/MobileSidebar.tsx`) shows: the logo, a plain top-bar-style phone/currency row (`TopBarContent`, shared with the desktop top bar, reused here in its light variant rather than as a separate boxed "card"), a search field, a nav list with **categories collapsed into an accordion** (each row showing a thumbnail), **featured categories listed as plain rows in that same nav list** (not a separate chip section), and wishlist/cart as two quick-access tiles with live counts at the bottom. A persistent mobile-only bottom tab bar (`src/components/layout/MobileBottomNav.tsx`: Home / Shop / Wishlist / Cart) gives wishlist and cart their own presentation outside the header; it's hidden on product-detail pages, which get their own sticky bottom purchase bar instead.
-- **Product detail (mobile)** — the wishlist toggle sits as a floating icon over the gallery image (freeing the CTA row to just Add to Cart / Buy Now), and a sticky bottom bar with price + both CTAs uses a shared `.fixed-bar-padding` utility (comfortable padding plus `env(safe-area-inset-bottom)`) so it never feels cramped against the screen edge on notched phones.
-- **Depth & interaction system** — a shared `.surface` / `.surface-interactive` utility (`src/app/globals.css`) gives cards, panels, and tables a consistent soft warm-toned border and shadow ("dim lighting"), with a gentle lift-on-hover for interactive cards; buttons and cards also got small press/scale micro-interactions.
-- **Ambient background** — a fixed, very low-opacity layer of large, soft dark gradient glows (`.ambient-pattern` in `globals.css`: layered `radial-gradient`s, no images) drifts slowly via a single `transform` animation. It's deliberately out-of-focus and low-contrast so it reads as ambience rather than a pattern, and is disabled entirely under `prefers-reduced-motion`.
-- **Loading & empty states** — `SafeImage` now shows a shimmering skeleton (`.skeleton`) until each image loads, and list/grid loading states across the storefront use the same shimmer instead of a flat pulse, so perceived performance stays smooth even before images arrive.
-
-## Verification performed
-
-The following flows were manually exercised end-to-end (via an automated headless-browser pass) both before and after the design refresh: browse → search/filter → variant selection → cart → guest checkout → mock confirmation; admin login/logout, protected-route redirect, product list rendering. All passed, including out-of-stock variant handling (disabled, cannot be added to cart) and the "select a variant first" prompt (which auto-scrolls the variant selector into view when triggered from the mobile sticky bar).
+- **One option group per product page.** The product page shows one button per variant under each option name. Mixing two options on a single product (for example Colour and Weight together) produces duplicate-looking buttons and no combination picker. Keep each product to a single option, or create one product per second option.
+- **Customer lookup by phone is public.** `GET /public/users/phone/:phone` powers the checkout prefill and returns the saved name and address for any valid phone number. Anyone who guesses a number can read that customer's details. Consider removing the prefill or adding rate limiting before you grow.
+- **No rate limiting on admin login.** Use a long, unique admin password. (Live chat has its own limits.)
+- **Images live in Postgres.** This is simple and fine for a small catalogue. Images of deleted products or categories are not cleaned up automatically (only images replaced through the admin forms are). If the catalogue grows large, move images to object storage.

@@ -1,4 +1,6 @@
-export const SITE_NAME = "WEAVER'S";
+import { BRAND } from "@/lib/brand";
+
+export const SITE_NAME = BRAND.name;
 
 export function siteOrigin(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");

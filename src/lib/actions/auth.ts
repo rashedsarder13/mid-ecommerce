@@ -3,7 +3,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminApi, actionError } from "@/lib/server/api";
-import { backendLogin, clearSessionCookies, writeSessionCookies } from "@/lib/server/session";
+import { REFRESH_COOKIE, backendLogin, clearSessionCookies, writeSessionCookies } from "@/lib/server/session";
+import { logout } from "@/server/modules/auth";
 
 export type LoginState = { error: string | null };
 
@@ -44,12 +45,23 @@ export async function changePasswordAction(_prev: ChangePasswordState, formData:
   } catch (err) {
     return { error: actionError(err, "Failed to change password.") };
   }
-  // The backend revoked every refresh token, so this session can't be renewed — sign in again with the new password.
+  // Changing the password revoked every refresh token, so this session can't be renewed — sign in again with the new password.
   clearSessionCookies(await cookies());
   redirect("/admin/login?passwordChanged=1");
 }
 
 export async function logoutAction() {
-  clearSessionCookies(await cookies());
+  const store = await cookies();
+  const refreshToken = store.get(REFRESH_COOKIE)?.value;
+  if (refreshToken) {
+    // Retire the refresh token server-side too, so a copy of the cookie cannot be replayed. Best effort:
+    // signing out must work even if the database is unreachable.
+    try {
+      await logout(refreshToken);
+    } catch {
+      /* ignore */
+    }
+  }
+  clearSessionCookies(store);
   redirect("/admin/login");
 }

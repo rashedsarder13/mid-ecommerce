@@ -121,7 +121,7 @@ export function RichTextEditor({
     if (!file || !editor) return;
     try {
       const path = await upload.mutateAsync(file);
-      // Uploaded files live in the backend's public directory, so the permanent URL goes in the content.
+      // Uploaded files are served at `/media/<path>`, so that permanent URL goes in the content.
       editor
         .chain()
         .focus()

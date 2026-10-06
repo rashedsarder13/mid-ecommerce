@@ -56,7 +56,7 @@ export function orderStatusStyle(status: OrderStatus) {
   return STATUS_STYLES[status];
 }
 
-/** Payment statuses the backend uses (common/constants/order.constant.ts). */
+/** Payment statuses the orders API uses (the `payment_status` check in db/migrations/0001_init.sql). */
 export const PAYMENT_STATUSES = ["pending", "paid", "failed", "refunded", "partially_refunded"] as const;
 
 const PAYMENT_STYLES: Record<string, string> = {

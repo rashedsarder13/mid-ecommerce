@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-const LOCK_NAME = "weavers-admin-session";
+const LOCK_NAME = "sutora-admin-session";
 const RETRY_SECONDS = 15;
 const WAKE_THROTTLE_MS = 10_000;
 

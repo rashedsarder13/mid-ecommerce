@@ -1,6 +1,8 @@
+import { BRAND } from "@/lib/brand";
+
 /**
- * Policy pages whose content is managed under Admin → Pages and stored with the backend `pages`
- * API. Slugs match what the backend generates from the page name ("Shipping Policy" → "shipping-policy").
+ * Policy pages whose content is managed under Admin → Pages and stored with the `pages`
+ * API. Slugs match what the API generates from the page name ("Shipping Policy" → "shipping-policy").
  * Until a page is saved, the storefront shows its default copy, which is also the editor's starting text.
  */
 export type PolicyPage = {
@@ -54,7 +56,7 @@ export const POLICY_PAGES: PolicyPage[] = [
     defaultHtml:
       "<p>By using this website and placing an order, you agree to these terms.</p>" +
       "<p>Product photos are for reference; colours may vary slightly between screens and dye lots. Prices and availability may change without notice.</p>" +
-      "<p>All product names, images, and descriptions belong to WEAVER'S — The Artist of Yarn and may not be reproduced without permission.</p>",
+      `<p>All product names, images, and descriptions belong to ${BRAND.title} and may not be reproduced without permission.</p>`,
   },
 ];
 

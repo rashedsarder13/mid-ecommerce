@@ -1,9 +1,10 @@
 import { listCategories, listProducts } from "@/lib/repository";
 import { ProductListing } from "@/components/product/ProductListing";
+import { BRAND } from "@/lib/brand";
 
 export const metadata = {
   title: "All Products",
-  description: "Browse premium merino, cotton, acrylic and chunky yarns at WEAVER'S. Cash on delivery across Bangladesh.",
+  description: `Browse hand-picked yarns, hooks and needles at ${BRAND.name}. Cash on delivery across Bangladesh.`,
   alternates: { canonical: "/products" },
 };
 

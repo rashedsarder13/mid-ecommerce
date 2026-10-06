@@ -5,7 +5,7 @@ import { BackendOrder, joinOrderAddress, mapOrder } from "@/lib/server/mappers";
 import { Order, OrderItem, OrderStatus, Product } from "@/lib/types";
 import { revalidateStorefront } from "@/lib/actions/revalidate";
 import { ActionResult } from "@/lib/actions/products";
-import { DELIVERY_AREAS, DeliveryArea, deliveryCharge } from "@/lib/delivery";
+import { DELIVERY_AREAS, DeliveryArea, areaLabel, deliveryCharge } from "@/lib/delivery";
 import { getProductBySlug } from "@/lib/repository";
 import { isValidBangladeshPhone } from "@/lib/validation";
 import { PAYMENT_STATUSES } from "@/lib/order-status";
@@ -149,7 +149,7 @@ export async function createOrderAction(payload: CheckoutPayload): Promise<Check
     // The API's create response omits product names/images, so rebuild the summary from what was submitted.
     const order = mapOrder(data);
     order.items = items;
-    order.customer = { ...customer, remarks: customer.remarks?.trim() || undefined };
+    order.customer = { ...customer, area: areaLabel(customer.area), remarks: customer.remarks?.trim() || undefined };
     revalidateStorefront(); // stock changed
     return { ok: true, order };
   } catch (err) {

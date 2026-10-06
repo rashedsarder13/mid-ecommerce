@@ -14,6 +14,7 @@ import { SearchPopover } from "@/components/layout/SearchPopover";
 import { MobileSidebar } from "@/components/layout/MobileSidebar";
 import { useCartDrawer } from "@/lib/store/cart-drawer";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { BRAND } from "@/lib/brand";
 
 export function SiteHeader({
   categories,
@@ -55,7 +56,7 @@ export function SiteHeader({
         {/* Mobile top bar: hamburger — centered logo — search toggle */}
         <div className="relative flex md:hidden items-center justify-between gap-2 px-4 py-3">
           <AnimatedMenuButton open={mobileOpen} onClick={() => setMobileOpen((o) => !o)} label="menu" />
-          <Link href="/" className="absolute left-1/2 -translate-x-1/2" aria-label={`WEAVER'S home`}>
+          <Link href="/" className="absolute left-1/2 -translate-x-1/2" aria-label={`${BRAND.name} home`}>
             <Logo className="h-8" priority />
           </Link>
           <button
@@ -81,7 +82,7 @@ export function SiteHeader({
                   type="search"
                   value={mobileSearchValue}
                   onChange={(e) => setMobileSearchValue(e.target.value)}
-                  placeholder="Search yarn, categories..."
+                  placeholder="Search yarn, tools, categories…"
                   className="w-full rounded-full border border-sand bg-white px-4 py-2.5 pr-10 text-sm focus-ring focus:border-brand"
                   aria-label="Search products"
                 />
@@ -99,7 +100,7 @@ export function SiteHeader({
 
         {/* Desktop nav: logo left, menu centered, icons right */}
         <div className="hidden md:grid md:grid-cols-[1fr_auto_1fr] relative items-center gap-6 px-6 py-3">
-          <Link href="/" className="flex items-center shrink-0 justify-self-start" aria-label={`WEAVER'S home`}>
+          <Link href="/" className="flex items-center shrink-0 justify-self-start" aria-label={`${BRAND.name} home`}>
             <Logo className="h-11" priority />
           </Link>
           <nav className="flex items-center gap-1 text-sm font-medium justify-self-center">

@@ -19,12 +19,14 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 function toBackendVariant(v: VariantSpec) {
+  // Backend model: `price` is the regular (pre-discount) price, sale price = price - discount.
+  // Without a regular price the selling price is used, i.e. a discount of 0.
+  const regular = v.compareAtPrice > 0 ? v.compareAtPrice : v.price;
   return {
     sku: v.sku,
-    // Backend model: `price` is the pre-discount price, sale price = price - discount.
-    price: v.compareAtPrice,
+    price: regular,
     discountType: "fixed",
-    discountValue: Number((v.compareAtPrice - v.price).toFixed(2)),
+    discountValue: Number((regular - v.price).toFixed(2)),
     isInventory: true,
     quantity: Math.max(0, Math.floor(v.stock) || 0),
     ...(v.image ? { image: v.image } : {}),
@@ -32,11 +34,13 @@ function toBackendVariant(v: VariantSpec) {
   };
 }
 
-// The backend requires every variant to carry a positive discount, so the price must be higher than the selling price.
+// The selling price is required; the regular price is optional but cannot be lower than it (equal = no discount).
 function validateVariants(variants: VariantSpec[]): string | null {
   for (const v of variants) {
-    if (!(v.price > 0) || !(v.compareAtPrice > v.price)) {
-      return `${v.sku || "Product"}: the price must be higher than the selling price (a discount is required).`;
+    const who = v.sku || "Product";
+    if (!(v.price > 0)) return `${who}: the selling price must be greater than 0.`;
+    if (v.compareAtPrice > 0 && v.compareAtPrice < v.price) {
+      return `${who}: the regular price cannot be lower than the selling price.`;
     }
   }
   return null;

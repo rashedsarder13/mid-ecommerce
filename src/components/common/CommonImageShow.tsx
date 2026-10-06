@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { mediaUrl } from "@/lib/media";
 
 type Props = {
@@ -25,9 +25,17 @@ const CommonImageShow = ({ fileName, className, height = 500, width = 500, type,
   const imageUrl = failed || !resolved ? FALLBACK : resolved;
   const loading = isLoading || (!loaded && !!resolved && !failed);
 
+  // An image that finishes loading before hydration never fires React's onLoad (or onError), so check it on mount.
+  const imgRef = useCallback((el: HTMLImageElement | null) => {
+    if (!el?.complete) return;
+    if (el.naturalWidth > 0) setLoaded(true);
+    else setFailed(true);
+  }, []);
+
   const img = (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      ref={imgRef}
       src={imageUrl}
       alt="Image"
       width={width}

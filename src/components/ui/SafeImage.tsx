@@ -10,7 +10,7 @@ export function SafeImage({ src, alt, className, fill, ...rest }: ImageProps) {
   const [error, setError] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
-  // Stored media paths (from the upload API) map to the backend's public directory.
+  // Stored media paths (from the upload API) are served by this app at `/media/<path>`.
   const resolved = typeof src === "string" ? mediaUrl(src) : src;
   const finalSrc = error || !resolved ? FALLBACK : resolved;
 

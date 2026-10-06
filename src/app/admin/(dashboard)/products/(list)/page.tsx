@@ -8,7 +8,7 @@ import { AdminListView, ListFilter } from "@/components/admin/AdminListView";
 
 export const metadata = { title: "Products — Admin" };
 
-// Fields the backend can sort products by (products-admin.service parseSort).
+// Fields the products API can sort by (see the `sort` whitelist in src/server/modules/products.ts).
 const SORTS = [
   { value: "-createdAt", label: "Newest first" },
   { value: "createdAt", label: "Oldest first" },

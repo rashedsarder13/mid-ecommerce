@@ -13,12 +13,12 @@ export const sanitizeSkuInput = (raw: string) =>
     .toUpperCase()
     .slice(0, SKU_MAX_LENGTH);
 
-/** One backend variant, in the form the API wants (pre-discount price + discount are derived on the server). */
+/** One backend variant, in the form the API wants (the regular price and the discount are sent as price + fixed discount). */
 export type VariantSpec = {
   sku: string;
   /** Selling price (after discount). */
   price: number;
-  /** Original price before the discount; must be higher than `price`. */
+  /** Regular price before the discount; at least `price`. Equal to `price` means no discount. */
   compareAtPrice: number;
   stock: number;
   image?: string;

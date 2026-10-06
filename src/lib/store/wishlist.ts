@@ -33,6 +33,6 @@ export const useWishlistStore = create<WishlistState>()(
       remove: (productId) => set({ items: get().items.filter((i) => i.productId !== productId) }),
       has: (productId) => get().items.some((i) => i.productId === productId),
     }),
-    { name: "weavers-wishlist" }
+    { name: "sutora-wishlist" }
   )
 );

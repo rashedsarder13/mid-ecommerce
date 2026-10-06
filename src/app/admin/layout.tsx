@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { DialogHost } from "@/components/ui/DialogHost";
+import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: { absolute: "Admin — WEAVER'S" },
+  title: { absolute: `Admin — ${BRAND.name}` },
   robots: { index: false, follow: false },
 };
 

@@ -82,11 +82,6 @@ export type HeroSlide = {
   visible: boolean;
 };
 
-export type District = {
-  name: string;
-  isDhaka: boolean;
-};
-
 /** Store details the backend provides (`/settings`); empty string when not set. */
 export type StoreSettings = {
   logo: string;

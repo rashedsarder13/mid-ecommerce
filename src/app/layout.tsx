@@ -1,30 +1,35 @@
-import type { Metadata } from "next";
-import { Inter, Poppins } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { NumberInputGuard } from "@/components/providers/NumberInputGuard";
+import { BRAND } from "@/lib/brand";
 import { SITE_NAME, siteOrigin } from "@/lib/seo";
 
-const bodyFont = Inter({
+const bodyFont = Plus_Jakarta_Sans({
   variable: "--font-body",
   subsets: ["latin"],
 });
 
-const displayFont = Poppins({
+// Variable font; the optical-size axis keeps large headings crisp and high-contrast.
+const displayFont = Fraunces({
   variable: "--font-display",
-  weight: ["500", "600", "700"],
+  axes: ["opsz"],
   subsets: ["latin"],
 });
 
+// Icons and the Open Graph image come from the file conventions in this folder
+// (icon.svg, favicon.ico, apple-icon.tsx, opengraph-image.tsx) — do not set `icons` or
+// `openGraph.images` here, or those files are ignored.
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
-  title: { default: "WEAVER'S — The Artist of Yarn", template: "%s — WEAVER'S" },
-  description:
-    "Premium merino, cotton, acrylic and chunky yarns for knitters and crocheters across Bangladesh. Cash on delivery, nationwide shipping.",
-  openGraph: { type: "website", siteName: SITE_NAME, locale: "en_BD", images: [{ url: "/logo.png" }] },
+  title: { default: BRAND.title, template: `%s — ${BRAND.name}` },
+  description: BRAND.description,
+  openGraph: { type: "website", siteName: SITE_NAME, locale: "en_BD" },
   twitter: { card: "summary_large_image" },
-  icons: {
-    icon: "/icon.png",
-  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#2f3c8f",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

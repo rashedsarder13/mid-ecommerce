@@ -23,5 +23,6 @@ export async function StaticPage({ slug }: { slug: string }) {
 
 export async function staticPageMetadata(slug: string): Promise<Metadata> {
   const page = await getPageBySlug(slug).catch(() => null);
-  return { title: `${page?.name || getPolicyPage(slug)?.title} — WEAVER'S` };
+  // The root layout's title template appends " — Sutora".
+  return { title: page?.name || getPolicyPage(slug)?.title || "Information" };
 }

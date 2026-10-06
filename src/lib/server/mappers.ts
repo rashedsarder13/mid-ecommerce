@@ -5,8 +5,8 @@ import { toOrderStatus } from "@/lib/order-status";
 import { Category, HeroSlide, Order, OrderItem, Product, ProductVariant, StoreSettings } from "@/lib/types";
 
 /* ------------------------------------------------------------------ */
-/* Backend payload shapes (after the API's response interceptor).       */
-/* Decimals arrive as numbers and dates as "YYYY-MM-DD".                */
+/* Raw API payload shapes (as returned by src/server/modules/*).        */
+/* Decimals arrive as numbers and timestamps as ISO-8601 strings.       */
 /* ------------------------------------------------------------------ */
 
 export type BackendCategory = {

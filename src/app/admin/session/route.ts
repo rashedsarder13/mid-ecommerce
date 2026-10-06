@@ -38,7 +38,7 @@ export async function POST() {
       clearSessionCookies(store);
       return NextResponse.json({ ok: false, error: "Session expired." }, { status: 401 });
     }
-    return NextResponse.json({ ok: false, error: "The API is unreachable. Retrying shortly." }, { status: 503 });
+    return NextResponse.json({ ok: false, error: "The server is temporarily unavailable. Retrying shortly." }, { status: 503 });
   }
 
   const lifetime = writeSessionCookies(store, result.tokens);
@@ -51,7 +51,7 @@ function safeNext(value: string | null): string {
 }
 
 /**
- * GET ?next=/admin/... — used when the backend rejects the access token before we expected it to
+ * GET ?next=/admin/... — used when the API rejects the access token before we expected it to
  * expire (see adminApi): refresh once and go back to the page, or to the login page if that fails.
  */
 export async function GET(request: NextRequest) {

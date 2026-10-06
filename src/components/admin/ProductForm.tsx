@@ -174,7 +174,8 @@ export function ProductForm({
           ? v.attributes.map((a) => ({ attributeId: a.attributeId ?? "", valueId: a.valueId ?? "" }))
           : [{ attributeId: "", valueId: "" }],
         image: v.image ?? "",
-        pricing: priceFieldsFrom(v.compareAtPrice ?? product?.compareAtPrice, v.price ?? product?.price),
+        // A variant without a discount has no regular price of its own; never borrow the product's (cheapest variant's) one.
+        pricing: priceFieldsFrom(v.compareAtPrice, v.price ?? product?.price),
         stock: String(v.stock),
       })
     )
@@ -547,7 +548,7 @@ export function ProductForm({
         <p className="text-xs text-black/50 -mt-2" id="pf-pricing-note">
           {hasVariants
             ? VARIANT_FIELDS_NOTE
-            : "Price is the original price; customers pay the selling price. Enter the selling price or the discount and the other is calculated."}
+            : "Customers pay the selling price. To show a discount, also enter the regular price (the same or higher); the discount is calculated from the two, or enter the discount and the selling price follows."}
         </p>
 
         <div>

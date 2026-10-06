@@ -1,30 +1,58 @@
-const ASPECT = 388 / 132;
+import { BRAND } from "@/lib/brand";
+import { LOGO_ART, LOGO_COLORS } from "@/lib/logo-art";
 
+/**
+ * Sutora logo as inline SVG: no network image, no fonts, no <defs>/ids (so several logos can
+ * share a page). Server- and client-component safe (no hooks). Size it by height, e.g. "h-10".
+ */
 export function Logo({
   className = "h-10",
   mark = false,
   inverted = false,
-  priority = false,
 }: {
   className?: string;
+  /** Render only the round mark (no wordmark). */
   mark?: boolean;
+  /** Dark-background variant. */
   inverted?: boolean;
+  /** Kept for call-site compatibility; an inline SVG needs no loading hint. */
   priority?: boolean;
 }) {
-  const src = mark ? "/logo-mark.png" : "/logo.png";
-  const height = 132;
-  const width = mark ? 132 : Math.round(132 * ASPECT);
+  const c = inverted ? LOGO_COLORS.inverted : LOGO_COLORS.default;
+  const width = mark ? LOGO_ART.height : LOGO_ART.lockupWidth;
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
+    <svg
+      viewBox={`0 0 ${width} ${LOGO_ART.height}`}
       width={width}
-      height={height}
-      alt="WEAVER'S — The Artist of Yarn"
-      className={`w-auto object-contain ${inverted ? "brightness-0 invert" : ""} ${className}`}
-      fetchPriority={priority ? "high" : undefined}
-      loading={priority ? "eager" : "lazy"}
-    />
+      height={LOGO_ART.height}
+      role="img"
+      aria-label={BRAND.title}
+      className={`w-auto ${className}`}
+    >
+      <circle cx={LOGO_ART.ball.cx} cy={LOGO_ART.ball.cy} r={LOGO_ART.ball.r} fill={c.ball} />
+      <path
+        d={LOGO_ART.winding}
+        fill="none"
+        stroke={c.winding}
+        strokeOpacity={c.windingOpacity}
+        strokeWidth={LOGO_ART.windingWidth}
+        strokeLinecap="round"
+      />
+      <path
+        d={LOGO_ART.thread}
+        fill="none"
+        stroke={c.thread}
+        strokeWidth={LOGO_ART.threadWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {mark ? null : (
+        <>
+          <path d={LOGO_ART.wordmark} fill={c.wordmark} />
+          <path d={LOGO_ART.tagline} fill={c.tagline} />
+        </>
+      )}
+    </svg>
   );
 }

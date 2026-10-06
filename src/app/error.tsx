@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
 
-/** Shown when a page's data can't be loaded (e.g. the backend API is unreachable). */
+/** Shown when a page's data can't be loaded (e.g. the database is unreachable). */
 export default function ErrorPage({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error(error);

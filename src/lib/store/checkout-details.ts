@@ -14,7 +14,7 @@ export type SavedCheckoutDetails = {
   address: string;
 };
 
-const KEY = "weavers:checkout-details";
+const KEY = "sutora:checkout-details";
 
 export function saveCheckoutDetails(details: SavedCheckoutDetails) {
   try {
