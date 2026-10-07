@@ -1,6 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { ACCESS_COOKIE } from "@/lib/server/session";
+import { clientIp } from "@/server/chat/service";
 import { dispatch, type DispatchRequest } from "@/server/router";
 
 // The public REST face of the in-process API: the same routes the storefront calls directly, exposed over
@@ -69,7 +70,7 @@ async function handle(method: Method, request: NextRequest, ctx: Context): Promi
     }
   }
 
-  const result = await dispatch({ method, path, query, body, formData, token });
+  const result = await dispatch({ method, path, query, body, formData, token, ip: clientIp(request.headers) ?? undefined });
   if (method !== "GET" && result.status < 400 && !NO_REVALIDATE_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     revalidateTag("storefront", { expire: 0 });
   }

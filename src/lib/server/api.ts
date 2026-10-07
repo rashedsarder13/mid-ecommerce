@@ -2,6 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { requestIp } from "@/lib/server/client-ip";
 import { ACCESS_COOKIE, ADMIN_PATH_HEADER, RETRY_COOKIE } from "@/lib/server/session";
 import { ApiError, type Pagination } from "@/server/http";
 import { dispatch, type DispatchResult } from "@/server/router";
@@ -43,6 +44,7 @@ async function request<T>(path: string, options: RequestOptions, token?: string)
     body: options.body,
     formData: options.formData,
     token,
+    ip: await requestIp(),
   });
   return unwrap<T>(res);
 }

@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminApi, actionError } from "@/lib/server/api";
+import { requestIp } from "@/lib/server/client-ip";
 import { REFRESH_COOKIE, backendLogin, clearSessionCookies, writeSessionCookies } from "@/lib/server/session";
 import { logout } from "@/server/modules/auth";
 
@@ -19,7 +20,7 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
 
   let result;
   try {
-    result = await backendLogin(email, password);
+    result = await backendLogin(email, password, await requestIp());
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Server misconfiguration." };
   }

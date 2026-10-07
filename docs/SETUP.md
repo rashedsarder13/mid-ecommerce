@@ -123,9 +123,7 @@ Every variable in `.env.example`. Variables starting with `NEXT_PUBLIC_` (and `I
 | `ADMIN_PASSWORD` | Only to seed | none | Password for that first admin, at least 8 characters. Do not set it on Vercel. |
 | `NEXT_PUBLIC_SITE_URL` | Recommended in production | `http://localhost:3000` | The public address of the shop, for example `https://sutora.shop`. Used for canonical links, `sitemap.xml`, `robots.txt` and social share previews. A trailing slash is ignored. |
 | `IMAGE_UNOPTIMIZED` | No | off | Set to `1` to serve images as stored, without Next.js image optimization. A fallback if optimized images misbehave. |
-| `NEXT_PUBLIC_CHAT_PROVIDER` | No | `native` | `native` (built-in chat), `tawk` (Tawk.to) or `none` (no chat). |
-| `NEXT_PUBLIC_TAWK_PROPERTY_ID` | Only for `tawk` | none | Tawk.to property id. |
-| `NEXT_PUBLIC_TAWK_WIDGET_ID` | Only for `tawk` | none | Tawk.to widget id. |
+| `NEXT_PUBLIC_CHAT_PROVIDER` | No | `native` | `native` (built-in chat) or `none` (no chat). |
 
 About `JWT_SECRET`: changing it invalidates every access token that was already issued. Open admin pages renew themselves through their refresh token, so admins are usually not even asked to sign in again. If the secret leaked, change it **and** reset every admin password with `npm run admin:create` (section 5), which revokes their refresh tokens.
 
@@ -273,7 +271,7 @@ Upgrade Node to 22.9 or newer (or set `DATABASE_DRIVER=pg` for a non-Neon databa
 `/media/<folder>/<file>` is served from this database's `media` table, so a 404 means that exact path is not in it. Typical causes: the products came from a different database than the images, or `db:seed -- --reset` wiped the images. Re-upload the image in the admin form. Open the image URL in the browser to tell a missing file (404) from an image-optimizer problem; in the second case try `IMAGE_UNOPTIMIZED=1` and redeploy.
 
 **Image upload fails for large pictures on Vercel**
-The app accepts up to 10 MB (PNG, JPEG, WebP, GIF or AVIF; SVG is refused), but Vercel limits the request body of a function, 4.5 MB at the time of writing. Resize large photos before uploading (for example 1600 px wide as WebP). Check Vercel's current limits if this still fails.
+The app accepts up to 4 MB (PNG, JPEG, WebP, GIF or AVIF; SVG is refused), which fits under the request body limit Vercel applies to a function (4.5 MB at the time of writing). Resize large photos before uploading (for example 1600 px wide as WebP). Check Vercel's current limits if this still fails.
 
 **`next build` fails while fetching fonts**
 The site uses Fraunces and Plus Jakarta Sans through `next/font/google`. They are downloaded when the app is built and then served from your own domain; visitors' browsers never contact Google. The build machine therefore needs internet access to Google Fonts. On Vercel this works out of the box; on a restricted CI or behind a proxy, allow the request or retry.

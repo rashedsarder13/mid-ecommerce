@@ -33,7 +33,7 @@ Sutora is an online shop for yarns, hooks and needles, built for sellers in Bang
 
 **Live chat**
 
-Built in, no third-party account. Optional switch to Tawk.to. See [docs/CHAT.md](docs/CHAT.md).
+Built in, no third-party account. See [docs/CHAT.md](docs/CHAT.md).
 
 **API**
 
@@ -140,7 +140,7 @@ The three `db:*` / `admin:*` scripts read `.env` and then `.env.local`. A value 
 
 **One API, two doors.** Every endpoint is a `Route` (method, pattern, auth, handler) in `src/server/modules/*.ts`. `dispatch()` in `src/server/router.ts` matches a request to a route, checks the admin token when the route is `admin`, runs the handler and returns the standard `{ data, pagination?, message? }` JSON. The pages call `dispatch()` directly through `src/lib/server/api.ts`. The REST adapter at `src/app/api/v1/ecommerce-svc/[...path]/route.ts` calls the very same function, so the HTTP API can never drift from what the app uses. Details: [docs/API.md](docs/API.md).
 
-**Media.** Uploaded images are stored in Postgres (`media` table, `bytea`) and served by `src/app/media/[...path]/route.ts` at `/media/<folder>/<file>` with a one-year immutable cache header. Records store the folder-relative path such as `products/merino-ruby_9f3a1c2b.webp`. Only PNG, JPEG, WebP, GIF and AVIF up to 10 MB are accepted (checked by MIME type and file signature); SVG uploads are refused.
+**Media.** Uploaded images are stored in Postgres (`media` table, `bytea`) and served by `src/app/media/[...path]/route.ts` at `/media/<folder>/<file>` with a one-year immutable cache header. Records store the folder-relative path such as `products/merino-ruby_9f3a1c2b.webp`. Only PNG, JPEG, WebP, GIF and AVIF up to 4 MB are accepted (checked by MIME type and file signature); SVG uploads are refused.
 
 **Admin authentication.**
 
@@ -184,12 +184,12 @@ src/components/          storefront, admin, chat, product, layout and shared UI 
 
 - [docs/SETUP.md](docs/SETUP.md) — Neon, local setup, environment variables, deploying to Vercel, backups, troubleshooting
 - [docs/API.md](docs/API.md) — every endpoint, authentication, errors and examples
-- [docs/CHAT.md](docs/CHAT.md) — how the live chat works, limits, privacy, switching to Tawk.to
+- [docs/CHAT.md](docs/CHAT.md) — how the live chat works, limits, privacy
 - [docs/brand/README.md](docs/brand/README.md) — logo files, colours, fonts and usage rules (brand copy lives in `src/lib/brand.ts`)
 
 ## Known limitations
 
 - **One option group per product page.** The product page shows one button per variant under each option name. Mixing two options on a single product (for example Colour and Weight together) produces duplicate-looking buttons and no combination picker. Keep each product to a single option, or create one product per second option.
-- **Customer lookup by phone is public.** `GET /public/users/phone/:phone` powers the checkout prefill and returns the saved name and address for any valid phone number. Anyone who guesses a number can read that customer's details. Consider removing the prefill or adding rate limiting before you grow.
+- **Customer lookup by phone is public.** `GET /public/users/phone/:phone` powers the checkout prefill and returns the saved name and address for any valid phone number. Anyone who guesses a number can read that customer's details. It is rate limited to 20 lookups per 10 minutes per IP (429), which slows enumeration but does not remove the exposure; consider removing the prefill before you grow.
 - **No rate limiting on admin login.** Use a long, unique admin password. (Live chat has its own limits.)
 - **Images live in Postgres.** This is simple and fine for a small catalogue. Images of deleted products or categories are not cleaned up automatically (only images replaced through the admin forms are). If the catalogue grows large, move images to object storage.

@@ -5,7 +5,7 @@ import { toStoredPath } from "@/lib/media";
 
 export type UploadResult = { ok: true; url: string } | { ok: false; error: string };
 
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 // Folders the media API accepts (files are served back at `/media/<folder>/<file>`).
 const FOLDERS = ["categories", "brands", "products", "slides", "settings"];
 
@@ -21,7 +21,7 @@ export async function uploadImageAction(formData: FormData): Promise<UploadResul
   if (!FOLDERS.includes(folder)) return { ok: false, error: "Unknown upload folder." };
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose an image to upload." };
   if (!file.type.startsWith("image/")) return { ok: false, error: "Only image files can be uploaded." };
-  if (file.size > MAX_BYTES) return { ok: false, error: "Image must be 10 MB or smaller." };
+  if (file.size > MAX_BYTES) return { ok: false, error: "Image must be 4 MB or smaller." };
 
   const body = new FormData();
   body.append("file", file);

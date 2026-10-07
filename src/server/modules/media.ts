@@ -6,7 +6,7 @@ import { db } from "@/server/db";
 import { ApiError, pgErrorCode, slugify, type Route } from "@/server/http";
 
 export const MEDIA_FOLDERS = ["categories", "brands", "products", "slides", "settings"] as const;
-export const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+export const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
 
 /** A served/stored media path: `<folder>/<file>`. */
 const MEDIA_PATH_RE = /^[a-z]+\/[A-Za-z0-9._-]+$/;
@@ -110,10 +110,10 @@ export const routes: Route[] = [
       }
       const file = ctx.formData?.get("file");
       if (!isFile(file) || file.size === 0) throw new ApiError("Choose an image to upload.", 400);
-      if (file.size > MAX_MEDIA_BYTES) throw new ApiError("Image must be 10 MB or smaller.", 413);
+      if (file.size > MAX_MEDIA_BYTES) throw new ApiError("Image must be 4 MB or smaller.", 413);
 
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (bytes.length > MAX_MEDIA_BYTES) throw new ApiError("Image must be 10 MB or smaller.", 413);
+      if (bytes.length > MAX_MEDIA_BYTES) throw new ApiError("Image must be 4 MB or smaller.", 413);
 
       const declared = normalizeMime(file.type ?? "");
       const sniffed = sniffImage(bytes);

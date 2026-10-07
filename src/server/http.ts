@@ -38,6 +38,8 @@ export type HandlerContext = {
   formData: FormData | null;
   /** Non-null on `auth: "admin"` routes. */
   admin: AdminPrincipal | null;
+  /** Client IP when the caller knows it (used for rate limiting). */
+  ip?: string;
 };
 
 export type Route = {

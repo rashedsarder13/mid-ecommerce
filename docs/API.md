@@ -84,8 +84,8 @@ The body is always `{ "message": "..." }`.
 | `404` | `Not found.` (unknown route or record; routes also use messages such as `Product not found.`) |
 | `405` | `Method not allowed.` The path exists but not for that method |
 | `409` | Conflict: duplicate slug, SKU or option name; an item that is still in use (for example a category with products); items that sold out during checkout |
-| `413` | Image larger than 10 MB (admin upload); chat message body too large (visitor chat) |
-| `429` | Visitor chat rate limit (20 messages a minute, 5 new conversations an hour per connection) |
+| `413` | Image larger than 4 MB (admin upload); chat message body too large (visitor chat) |
+| `429` | Too many failed logins (10 per 15 minutes per IP + email, 50 per IP) or phone lookups (20 per 10 minutes per IP); visitor chat rate limit (20 messages a minute, 5 new conversations an hour per connection) |
 | `500` | `Something went wrong.` The real error is in the server log. A missing or short `JWT_SECRET` returns `Server configuration error: ...` |
 
 ## Endpoints
@@ -96,7 +96,7 @@ The body is always `{ "message": "..." }`.
 
 | Method | Path | Auth | Request | Response `data` |
 | --- | --- | --- | --- | --- |
-| POST | `/public/auth/login` | public | Body `{ email, password }`. 400 if missing, 401 if wrong. | `{ accessToken, refreshToken }` |
+| POST | `/public/auth/login` | public | Body `{ email, password }`. 400 if missing, 401 if wrong, 429 after too many failed attempts. | `{ accessToken, refreshToken }` |
 | POST | `/public/auth/refresh` | public | Body `{ refreshToken }`. 400 if missing, 401 if invalid, expired or reused. | `{ accessToken, refreshToken }` |
 | POST | `/public/auth/logout` | public | Body `{ refreshToken }`. Always 200. | none (`message: "Signed out."`) |
 | PATCH | `/admin-app/auth/change-password` | admin | Body `{ oldPassword, newPassword }`. New password 8 to 256 characters and different from the old one. Wrong old password gives 400. | none (`message`) |
@@ -274,7 +274,7 @@ Everything else (prices, `subtotalAmount`, `totalAmount`) is **ignored**: the se
 | Method | Path | Auth | Request | Response `data` |
 | --- | --- | --- | --- | --- |
 | GET | `/admin-app/users/customers` | admin | `page`, `limit`, `search` (name or phone). Most recent buyers first. | `[{ id, name, phone, address, totalDeliveredOrders, totalOrderAmount, totalCancelledOrders, totalRunningOrders }]` + pagination |
-| GET | `/public/users/phone/:phone` | public | A valid 11-digit mobile number | `{ name, address }` of the saved customer (404 if unknown). Used by the checkout prefill. |
+| GET | `/public/users/phone/:phone` | public | A valid 11-digit mobile number | `{ name, address }` of the saved customer (404 if unknown). Used by the checkout prefill. 429 when called more than 20 times in 10 minutes from one IP. |
 
 `/public/users/phone/:phone` returns a customer's saved name and address to anyone who knows the number. See "Known limitations" in the [README](../README.md#known-limitations).
 
@@ -307,9 +307,9 @@ Everything else (prices, `subtotalAmount`, `totalAmount`) is **ignored**: the se
 | --- | --- | --- | --- | --- |
 | POST | `/admin-app/media` | admin | Query `folder_name` = `categories`, `brands`, `products`, `slides` or `settings`; optional `previous_path` (a relative path such as `products/old_1a2b3c4d.webp`, deleted after the new upload succeeds). Multipart form with the image in the field **`file`**. | 201 `{ path, url }` |
 
-Accepted: PNG, JPEG, WebP, GIF, AVIF, up to **10 MB**. The part's `Content-Type` must be the real image type and must match the file's contents; SVG is refused. Errors: 400 (unknown folder, no file, not an image, SVG, type mismatch), 413 (too large). Store the returned **`path`** on your records, for example in a product's `galleryImages`. `url` is the same file as a site-relative address (`/media/<path>`).
+Accepted: PNG, JPEG, WebP, GIF, AVIF, up to **4 MB**. The part's `Content-Type` must be the real image type and must match the file's contents; SVG is refused. Errors: 400 (unknown folder, no file, not an image, SVG, type mismatch), 413 (too large). Store the returned **`path`** on your records, for example in a product's `galleryImages`. `url` is the same file as a site-relative address (`/media/<path>`).
 
-On Vercel a function request body is limited (4.5 MB at the time of writing), which can be lower than the 10 MB the app allows. See [SETUP.md](SETUP.md#9-troubleshooting).
+On Vercel a function request body is limited (4.5 MB at the time of writing), which the 4 MB limit stays under. See [SETUP.md](SETUP.md#9-troubleshooting).
 
 ### Chat (admin)
 

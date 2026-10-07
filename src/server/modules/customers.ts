@@ -2,6 +2,7 @@
 // Customers are created by orders (see orders.ts) and keyed by phone number.
 import { db } from "@/server/db";
 import { ApiError, pagination, parsePaging, type Route } from "@/server/http";
+import { hitRateLimit } from "@/server/rate-limit";
 import { escapeLike } from "@/server/sales/filters";
 import { DELIVERED_STATUSES, RUNNING_STATUSES, VOID_STATUSES, sqlStatusList } from "@/server/sales/status";
 
@@ -76,6 +77,9 @@ export const routes: Route[] = [
     pattern: "/public/users/phone/:phone",
     auth: "public",
     async handler(ctx) {
+      if (await hitRateLimit("phone-lookup", ctx.ip ?? "unknown", { limit: 20, windowSeconds: 10 * 60 })) {
+        throw new ApiError("Too many attempts. Please try again later.", 429);
+      }
       const phone = ctx.params.phone.trim();
       const customer = PHONE_RE.test(phone)
         ? await db.one<{ name: string | null; address: string | null }>("SELECT name, address FROM customers WHERE phone = $1", [phone])

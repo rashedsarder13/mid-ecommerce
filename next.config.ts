@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     // Admin image uploads are posted through a Server Action.
-    serverActions: { bodySizeLimit: "10mb" },
+    serverActions: { bodySizeLimit: "4.5mb" },
     // Client router reuses visited dynamic pages for 30s; server actions that call revalidatePath clear it.
     staleTimes: { dynamic: 30 },
   },

@@ -2,8 +2,6 @@
 
 Sutora has its own live chat. Customers click the chat bubble on the shop, type a message, and your team answers from the **Live Chat** page in the admin area. Everything runs on your own database (Neon) and your own website. There is no third-party chat account, no monthly chat fee and no outside company that sees your customers' messages.
 
-If you would rather use [Tawk.to](https://www.tawk.to), that still works. See [Switching to Tawk.to](#switching-to-tawkto).
-
 ---
 
 ## 1. What you need to do
@@ -22,7 +20,7 @@ If you would rather use [Tawk.to](https://www.tawk.to), that still works. See [S
    NEXT_PUBLIC_CHAT_PROVIDER=native
    ```
 
-   `native` is the built-in chat. It is also what you get if you leave the variable out. Other values: `tawk` (see below) and `none` (no chat at all). After changing it, redeploy, because this setting is baked in when the site is built.
+   `native` is the built-in chat. It is also what you get if you leave the variable out. The other value is `none` (no chat at all). After changing it, redeploy, because this setting is baked in when the site is built.
 
 3. **Make sure `JWT_SECRET` is set.** You already need it for admin login. The chat also uses it to scramble visitors' IP addresses before storing them (see Privacy).
 
@@ -177,31 +175,13 @@ Show "We're away, back at 10 am. Leave a message and we'll reply" outside openin
 
 ---
 
-## 7. Switching to Tawk.to
-
-1. Create an account at tawk.to, add a **property** (your website) and create a **widget**.
-2. In the Tawk dashboard go to **Administration, then Chat Widget**. The embed code contains a link of the form `https://embed.tawk.to/<PROPERTY_ID>/<WIDGET_ID>`. Copy the two parts.
-3. Set these environment variables:
-
-   ```
-   NEXT_PUBLIC_CHAT_PROVIDER=tawk
-   NEXT_PUBLIC_TAWK_PROPERTY_ID=<PROPERTY_ID>
-   NEXT_PUBLIC_TAWK_WIDGET_ID=<WIDGET_ID>
-   ```
-
-4. **Redeploy** (these values are fixed when the site is built).
-
-The Tawk widget is hidden on checkout and positioned above the phone menu bar, as before. If either id is missing, nothing is loaded. The Live Chat page in the admin area stays available but unused (anything customers wrote earlier is still there). To switch back, set `NEXT_PUBLIC_CHAT_PROVIDER=native` and redeploy. To turn chat off completely, set it to `none`.
-
----
-
-## 8. Troubleshooting
+## 7. Troubleshooting
 
 | Problem | What to check |
 | --- | --- |
 | Admin Live Chat page says "Live chat isn't ready yet" | Run `npm run db:migrate` against the production database, then reload. If you already did, check that the database connection works (other admin pages would fail too). |
 | Customers see "Something went wrong" when starting a chat | Same as above: the chat tables are probably missing. |
-| No chat button on the shop | Check `NEXT_PUBLIC_CHAT_PROVIDER` is not `none` or `tawk` with missing ids, and that you redeployed after changing it. The button is intentionally hidden on checkout. |
+| No chat button on the shop | Check `NEXT_PUBLIC_CHAT_PROVIDER` is not `none`, and that you redeployed after changing it. The button is intentionally hidden on checkout. |
 | A customer says their message "did not send" | The message stays on screen with "Retry". Usually a weak connection. If it says "too fast", they sent more than 20 messages in a minute. |
 | "Too many chats were started from your connection" | More than 5 new chats from one internet connection within an hour. A shared office or mobile network can hit this; it clears after the hour. |
 | Staff see no badge or alerts | The badge only updates while an admin tab is open and visible (or with desktop alerts on). Check the browser has not blocked notifications for the site. |
@@ -209,7 +189,7 @@ The Tawk widget is hidden on checkout and positioned above the phone menu bar, a
 
 ---
 
-## 9. For developers
+## 8. For developers
 
 **Files**
 
@@ -217,7 +197,7 @@ The Tawk widget is hidden on checkout and positioned above the phone menu bar, a
 - `src/server/chat/service.ts`: all SQL and validation, shared by both sides. `src/server/chat/visitor-http.ts`: cookie, Origin check and JSON helpers for the visitor routes.
 - `src/app/api/chat/route.ts` and `src/app/api/chat/messages/route.ts`: the visitor API (cookie identity, not part of the admin dispatcher). Disallowed for crawlers in `robots.txt`.
 - `src/server/modules/chat.ts`: admin endpoints, registered in the in-process router.
-- `src/components/chat/*`: `ChatLauncher` (provider switch), `ChatWidget` (+ `ChatPrechat`, `ChatComposer`, `ChatMessageList`), `TawkChat`, `ChatInbox`, `AdminChatThread`, `ChatAlertsToggle`, `useChatUnread`, helpers (`use-poller`, `chat-utils`, `admin-api`, `chat-alerts`).
+- `src/components/chat/*`: `ChatLauncher` (provider switch), `ChatWidget` (+ `ChatPrechat`, `ChatComposer`, `ChatMessageList`), `ChatInbox`, `AdminChatThread`, `ChatAlertsToggle`, `useChatUnread`, helpers (`use-poller`, `chat-utils`, `admin-api`, `chat-alerts`).
 - `src/app/admin/(dashboard)/chat/`: the admin page and its loading skeleton. `AdminShell.tsx` holds the menu item and badge.
 
 **Visitor API** (all JSON, `Cache-Control: no-store`, errors are `{ "message": "..." }`; POSTs need a same-origin `Origin` header or get 403):

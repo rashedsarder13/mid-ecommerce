@@ -4,26 +4,42 @@ import { hashPassword, verifyDummyPassword, verifyPassword } from "@/server/auth
 import { issueTokenPair, revokeAllForAdmin, revokeRefreshToken, rotateRefreshToken, type TokenPair } from "@/server/auth/tokens";
 import { db, tx } from "@/server/db";
 import { ApiError, bodyObject, type Route } from "@/server/http";
+import { clearRateLimit, hitRateLimit, isRateLimited } from "@/server/rate-limit";
 
 const INVALID_CREDENTIALS = "Invalid email or password.";
 const MAX_PASSWORD_LENGTH = 256;
 const MIN_NEW_PASSWORD_LENGTH = 8;
+const TOO_MANY_LOGINS = "Too many login attempts. Please try again in a few minutes.";
+const LOGIN_PER_EMAIL = { limit: 10, windowSeconds: 15 * 60 };
+const LOGIN_PER_IP = { limit: 50, windowSeconds: 15 * 60 };
 
-/** Exchanges email + password for a token pair. Wrong credentials -> 401 (identical for unknown email and wrong password). */
-export async function login(email: string, password: string): Promise<TokenPair> {
+/**
+ * Exchanges email + password for a token pair. Wrong credentials -> 401 (identical for unknown email and wrong password).
+ * Failed attempts are rate limited per ip + email and per ip (429); a success clears the ip + email count.
+ */
+export async function login(email: string, password: string, ip = "unknown"): Promise<TokenPair> {
   if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
     throw new ApiError("Email and password are required.", 400);
   }
+  const emailKey = `${ip}|${email.trim().toLowerCase()}`;
+  if ((await isRateLimited("login-email", emailKey, LOGIN_PER_EMAIL)) || (await isRateLimited("login-ip", ip, LOGIN_PER_IP))) {
+    throw new ApiError(TOO_MANY_LOGINS, 429);
+  }
+  const fail = async () => {
+    await Promise.all([hitRateLimit("login-email", emailKey, LOGIN_PER_EMAIL), hitRateLimit("login-ip", ip, LOGIN_PER_IP)]);
+    return new ApiError(INVALID_CREDENTIALS, 401);
+  };
   const admin = await db.one<{ id: string; email: string; password_hash: string }>(
     "SELECT id, email, password_hash FROM admins WHERE lower(email) = lower($1)",
     [email.trim()]
   );
-  if (password.length > MAX_PASSWORD_LENGTH) throw new ApiError(INVALID_CREDENTIALS, 401); // no account has one this long
+  if (password.length > MAX_PASSWORD_LENGTH) throw await fail(); // no account has one this long
   if (!admin) {
     await verifyDummyPassword(password); // same hashing time as a real account, so timing does not reveal which emails exist
-    throw new ApiError(INVALID_CREDENTIALS, 401);
+    throw await fail();
   }
-  if (!(await verifyPassword(password, admin.password_hash))) throw new ApiError(INVALID_CREDENTIALS, 401);
+  if (!(await verifyPassword(password, admin.password_hash))) throw await fail();
+  await clearRateLimit("login-email", emailKey);
   return issueTokenPair({ id: admin.id, email: admin.email });
 }
 
@@ -49,7 +65,7 @@ export const routes: Route[] = [
     auth: "public",
     async handler(ctx) {
       const body = bodyObject(ctx.body);
-      const tokens = await login(stringField(body, "email"), stringField(body, "password"));
+      const tokens = await login(stringField(body, "email"), stringField(body, "password"), ctx.ip);
       return { data: tokens };
     },
   },

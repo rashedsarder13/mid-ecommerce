@@ -115,9 +115,9 @@ export function clearSessionCookies(jar: CookieJar) {
 
 export type LoginResult = { ok: true; tokens: TokenPair } | { ok: false; error: string };
 
-export async function backendLogin(email: string, password: string): Promise<LoginResult> {
+export async function backendLogin(email: string, password: string, ip?: string): Promise<LoginResult> {
   try {
-    return { ok: true, tokens: await login(email, password) };
+    return { ok: true, tokens: await login(email, password, ip) };
   } catch (err) {
     if (err instanceof ApiError) {
       return { ok: false, error: err.status === 401 ? "Invalid email or password." : err.message || "Login failed." };

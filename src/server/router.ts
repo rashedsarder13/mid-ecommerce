@@ -95,6 +95,8 @@ export type DispatchRequest = {
   formData?: FormData | null;
   /** Access token (the value of the Bearer header), for `auth: "admin"` routes. */
   token?: string | null;
+  /** Client IP, for rate limiting. */
+  ip?: string;
 };
 
 export type DispatchResult = {
@@ -146,6 +148,7 @@ export async function dispatch(req: DispatchRequest): Promise<DispatchResult> {
       body: req.body,
       formData: req.formData ?? null,
       admin,
+      ip: req.ip,
     });
 
     const json: DispatchResult["json"] = {};
