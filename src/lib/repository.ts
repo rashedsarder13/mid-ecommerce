@@ -81,7 +81,7 @@ export const getStoreSettingsSafe = cache(async (): Promise<StoreSettings> => {
     return await getStoreSettings();
   } catch (err) {
     console.error("[storefront] store settings unavailable", err);
-    return { logo: "", phone: "", email: "", address: "" };
+    return { logo: "", phone: "", email: "", address: "", lowStockThreshold: 5 };
   }
 });
 

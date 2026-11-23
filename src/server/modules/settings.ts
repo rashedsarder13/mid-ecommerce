@@ -9,9 +9,11 @@ export type SettingJson = {
   phone: string | null;
   email: string | null;
   address: string | null;
+  /** Stock at or below this counts as low (variants can override it). */
+  lowStockThreshold: number;
 };
 
-const SELECT = "logo, sliders, phone, email, address";
+const SELECT = 'logo, sliders, phone, email, address, low_stock_threshold AS "lowStockThreshold"';
 const MAX_SLIDERS = 20;
 
 async function loadSettings(): Promise<HandlerResult> {
@@ -70,6 +72,13 @@ export const routes: Route[] = [
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError("Enter a valid email address.", 400);
       add("email", email);
       add("address", textField(body, "address", 500, "Address"));
+      if ("lowStockThreshold" in body) {
+        const t = body.lowStockThreshold;
+        if (typeof t !== "number" || !Number.isInteger(t) || t < 0 || t > 100_000) {
+          throw new ApiError("Low-stock threshold must be a whole number from 0 to 100000.", 400);
+        }
+        add("low_stock_threshold", t);
+      }
       if ("sliders" in body) {
         const sliders = parseSliders(body.sliders);
         add("sliders", sliders === null ? null : JSON.stringify(sliders));

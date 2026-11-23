@@ -14,12 +14,15 @@ import { routes as auth } from "@/server/modules/auth";
 import { routes as categories } from "@/server/modules/categories";
 import { routes as chat } from "@/server/modules/chat";
 import { routes as customers } from "@/server/modules/customers";
+import { routes as inventory } from "@/server/modules/inventory";
+import { routes as labels } from "@/server/modules/labels";
 import { routes as media } from "@/server/modules/media";
 import { routes as orders } from "@/server/modules/orders";
 import { routes as pages } from "@/server/modules/pages";
 import { routes as products } from "@/server/modules/products";
 import { routes as reports } from "@/server/modules/reports";
 import { routes as settings } from "@/server/modules/settings";
+import { routes as shipping } from "@/server/modules/shipping";
 
 const ALL_ROUTES: Route[] = [
   ...auth,
@@ -33,7 +36,13 @@ const ALL_ROUTES: Route[] = [
   ...reports,
   ...media,
   ...chat,
+  ...inventory,
+  ...shipping,
+  ...labels,
 ];
+
+/** Every route, for the OpenAPI document (src/server/openapi). */
+export const listRoutes = (): readonly Route[] => ALL_ROUTES;
 
 type Compiled = { route: Route; segments: string[]; isParam: boolean[] };
 

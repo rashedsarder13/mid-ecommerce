@@ -176,14 +176,13 @@ export async function updateProductStockAction(productId: string, stocks: Record
   try {
     const product = await getProductById(productId);
     if (!product) return { ok: false, error: "This product no longer exists." };
-    const current = originalVariants(product);
-    // The backend matches variants by SKU; one without a SKU would be replaced rather than updated.
-    if (current.some((v) => !v.sku)) return { ok: false, error: "This product has a variant without a SKU. Edit the product to set one." };
-    const variants = current.map((v) => (v.sku in stocks ? { ...v, stock: stocks[v.sku] } : v));
-    await adminApi(`/admin-app/products/${encodeURIComponent(productId)}`, {
-      method: "PATCH",
-      body: { variants: variants.map(toBackendVariant) },
-    });
+    const skus = new Set(originalVariants(product).map((v) => v.sku.toLowerCase()));
+    const items = Object.entries(stocks)
+      .filter(([sku]) => sku && skus.has(sku.toLowerCase()))
+      .map(([sku, quantity]) => ({ sku, mode: "set" as const, quantity }));
+    if (items.length === 0) return { ok: false, error: "This product has a variant without a SKU. Edit the product to set one." };
+    // Through the inventory API so the change lands in the stock history with a reason and the admin's name.
+    await adminApi("/admin-app/inventory/adjust", { method: "POST", body: { reason: "stock_count", items } });
   } catch (err) {
     return { ok: false, error: errorMessage(err, "Failed to update stock.") };
   }

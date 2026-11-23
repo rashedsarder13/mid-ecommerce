@@ -2,6 +2,7 @@
 import { tx, type Queryable } from "@/server/db";
 import { ApiError, bodyObject, pgErrorCode } from "@/server/http";
 import { getProductById, type ProductJson } from "@/server/catalog/product-json";
+import { setStockContext } from "@/server/inventory/stock-context";
 import {
   assertAttributesExist,
   assertCategoryExists,
@@ -132,7 +133,10 @@ async function syncVariants(q: Queryable, productId: string, variants: VariantIn
   await insertVariants(q, productId, inserts.map((i) => i.v), inserts.map((i) => i.position));
 }
 
-export async function createProduct(rawBody: unknown): Promise<ProductJson> {
+/** Who made the change, for the stock history (see src/server/inventory/stock-context.ts). */
+export type WriteAudit = { adminId?: string | null };
+
+export async function createProduct(rawBody: unknown, audit: WriteAudit = {}): Promise<ProductJson> {
   const body = bodyObject(rawBody);
   const name = parseName(body, true)!;
   const slug = parseSlug(body, true)!;
@@ -152,6 +156,7 @@ export async function createProduct(rawBody: unknown): Promise<ProductJson> {
       await assertSlugFree(q, slug, null);
       await assertAttributesExist(q, variants);
       await assertSkusFree(q, variants.map((v) => v.sku), null);
+      await setStockContext(q, { reason: "initial", reference: slug, adminId: audit.adminId });
 
       const [row] = await q.query<{ id: string }>(
         `INSERT INTO products (name, slug, category_id, thumbnail_image, gallery_images, short_description, description, is_attributes, is_active)
@@ -169,7 +174,7 @@ export async function createProduct(rawBody: unknown): Promise<ProductJson> {
 }
 
 /** Partial update. Returns null when the product does not exist. `variants`, when present, is the full desired list. */
-export async function updateProduct(id: string, rawBody: unknown): Promise<ProductJson | null> {
+export async function updateProduct(id: string, rawBody: unknown, audit: WriteAudit = {}): Promise<ProductJson | null> {
   const body = bodyObject(rawBody);
   const name = parseName(body, false);
   if (name === "") throw new ApiError("Name is required.", 400);
@@ -227,7 +232,10 @@ export async function updateProduct(id: string, rawBody: unknown): Promise<Produ
       if (gallery !== undefined) set("gallery_images", gallery, "::text[]");
       await q.query(`UPDATE products SET ${sets.length > 0 ? `${sets.join(", ")}, ` : ""}updated_at = now() WHERE id = $1`, values);
 
-      if (variants) await syncVariants(q, id, variants);
+      if (variants) {
+        await setStockContext(q, { reason: "product_edit", adminId: audit.adminId });
+        await syncVariants(q, id, variants);
+      }
       return getProductById(q, id);
     });
   } catch (err) {

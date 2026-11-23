@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Package, Users, ClipboardList, Banknote } from "lucide-react";
+import { Package, Users, ClipboardList, Banknote, AlertTriangle, Truck, PackageX } from "lucide-react";
+import { getInventorySummary, getShipmentStats } from "@/lib/ops-repository";
 import { getDashboardReport } from "@/lib/repository";
 import { formatBdt } from "@/lib/currency";
 import { formatDate, formatDateTime } from "@/lib/format-date";
@@ -25,7 +26,7 @@ function rangeLabel(n: number): string {
 
 export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const days = readDays(await searchParams);
-  const report = await getDashboardReport(days);
+  const [report, stock, shipping] = await Promise.all([getDashboardReport(days), getInventorySummary(), getShipmentStats()]);
   const { summaryCards, salesOverview, recentOrders, topProducts, orderStatusSummary } = report;
   const label = rangeLabel(summaryCards.rangeInDays);
 
@@ -58,6 +59,27 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
             <span className="text-xs text-black/50">{c.label}</span>
           </div>
         ))}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Link href="/admin/inventory?status=low_stock" className="surface rounded-2xl p-4 flex items-center gap-3 hover:ring-1 hover:ring-amber-300">
+          <AlertTriangle className={stock.lowStock ? "text-amber-600" : "text-black/30"} size={20} aria-hidden="true" />
+          <span className="text-sm">
+            <strong className="font-display text-lg">{stock.lowStock}</strong> low-stock {stock.lowStock === 1 ? "SKU" : "SKUs"}
+          </span>
+        </Link>
+        <Link href="/admin/inventory?status=out_of_stock" className="surface rounded-2xl p-4 flex items-center gap-3 hover:ring-1 hover:ring-red-300">
+          <PackageX className={stock.outOfStock ? "text-red-600" : "text-black/30"} size={20} aria-hidden="true" />
+          <span className="text-sm">
+            <strong className="font-display text-lg">{stock.outOfStock}</strong> out of stock
+          </span>
+        </Link>
+        <Link href="/admin/shipments?status=open" className="surface rounded-2xl p-4 flex items-center gap-3 hover:ring-1 hover:ring-brand/40">
+          <Truck className="text-brand" size={20} aria-hidden="true" />
+          <span className="text-sm">
+            <strong className="font-display text-lg">{shipping.open}</strong> parcels on the way · {formatBdt(shipping.codPending)} COD
+          </span>
+        </Link>
       </div>
 
       <div className="surface rounded-2xl p-5">

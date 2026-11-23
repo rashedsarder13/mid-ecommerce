@@ -89,6 +89,7 @@ export type BackendSetting = {
   phone: string | null;
   email: string | null;
   address: string | null;
+  lowStockThreshold?: number;
 };
 
 /* ------------------------------------------------------------------ */
@@ -256,5 +257,6 @@ export function mapStoreSettings(setting: BackendSetting | null): StoreSettings 
     phone: setting?.phone ?? "",
     email: setting?.email ?? "",
     address: setting?.address ?? "",
+    lowStockThreshold: setting?.lowStockThreshold ?? 5,
   };
 }

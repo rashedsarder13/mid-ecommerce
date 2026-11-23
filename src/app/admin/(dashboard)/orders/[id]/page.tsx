@@ -10,6 +10,8 @@ import { notFound } from "next/navigation";
 import { getOrderById } from "@/lib/repository";
 import { formatBdt } from "@/lib/currency";
 import { OrderStatusSelect } from "@/components/admin/OrderStatusSelect";
+import { ShipmentPanel } from "@/components/admin/ops/ShipmentPanel";
+import { listCouriers, listOrderShipments } from "@/lib/ops-repository";
 
 export const metadata = { title: "Order Details — Admin" };
 
@@ -28,6 +30,7 @@ export default async function AdminOrderDetailPage({
   const backHref = backQuery ? `/admin/orders?${backQuery}` : "/admin/orders";
   const order = await getOrderById(id);
   if (!order) notFound();
+  const [couriers, shipments] = await Promise.all([listCouriers(), listOrderShipments(order.id)]);
 
   const itemCount = order.items.length;
   const itemsTotal = order.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
@@ -95,6 +98,16 @@ export default async function AdminOrderDetailPage({
           </dl>
         </div>
       </div>
+
+      <ShipmentPanel
+        orderId={order.id}
+        orderStatus={order.status}
+        total={order.total}
+        paymentStatus={order.paymentStatus}
+        remarks={order.customer.remarks}
+        couriers={couriers}
+        shipments={shipments}
+      />
 
       <div className="surface rounded-2xl p-5">
         <div className="mb-4 flex items-center justify-between gap-2">

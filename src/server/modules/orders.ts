@@ -16,6 +16,7 @@ import {
   type HandlerResult,
   type Route,
 } from "@/server/http";
+import { setStockContext } from "@/server/inventory/stock-context";
 import { addDhakaDayRange, escapeLike } from "@/server/sales/filters";
 import { ORDER_COLUMNS, attachLines, loadOrder, type OrderJson } from "@/server/sales/order-json";
 import {
@@ -24,6 +25,7 @@ import {
   isOrderStatus,
   isPaymentStatus,
   isVoidStatus,
+  type OrderStatusValue,
 } from "@/server/sales/status";
 
 const UNAVAILABLE = "Some items in your cart are no longer available. Please review your cart.";
@@ -199,7 +201,10 @@ async function placeOrderOnce(checkout: Checkout): Promise<OrderJson> {
     for (const { line, variant } of resolved) subtotalCents += toCents(variant.sale_price) * line.quantity;
     const shippingCents = deliveryCharge(checkout.area) * 100;
 
-    /* 5. Take the stock and count the sales. */
+    /* 5. Take the stock and count the sales. The invoice id is drawn first so the stock log can cite it. */
+    const { serial } = (await q.query<{ serial: number }>("SELECT nextval('order_serial_seq')::int AS serial"))[0];
+    const invoiceId = `${BRAND.invoicePrefix}${serial}`;
+    await setStockContext(q, { reason: "sale", reference: invoiceId });
     const stockIds: string[] = [];
     const stockQty: number[] = [];
     for (const [variantId, qty] of wanted) {
@@ -234,7 +239,6 @@ async function placeOrderOnce(checkout: Checkout): Promise<OrderJson> {
     )[0];
 
     /* 7. The order and its snapshot lines. */
-    const { serial } = (await q.query<{ serial: number }>("SELECT nextval('order_serial_seq')::int AS serial"))[0];
     const order = (
       await q.query<{ id: string }>(
         `INSERT INTO orders (serial_id, invoice_id, customer_id, order_name, order_phone, order_address, order_area,
@@ -243,7 +247,7 @@ async function placeOrderOnce(checkout: Checkout): Promise<OrderJson> {
          RETURNING id`,
         [
           serial,
-          `${BRAND.invoicePrefix}${serial}`,
+          invoiceId,
           customer.id,
           checkout.name,
           checkout.phone,
@@ -347,7 +351,7 @@ async function listOrders(ctx: HandlerContext): Promise<HandlerResult> {
 
   const [count, rows] = await Promise.all([
     db.query<{ n: number }>(`SELECT count(*)::int AS n FROM orders o ${where}`, params),
-    db.query<Omit<OrderJson, "orderProducts">>(
+    db.query<Omit<OrderJson, "orderProducts" | "shipment">>(
       `SELECT ${ORDER_COLUMNS} FROM orders o ${where} ORDER BY ${SORTS[sortKey]} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, limit, offset]
     ),
@@ -421,6 +425,40 @@ async function adjustStock(q: Queryable, orderId: string, mode: "restore" | "ded
   }
 }
 
+/**
+ * Moves an order to `status` inside the caller's transaction: puts stock back when it becomes void (cancelled,
+ * returned) and takes it again when it leaves void. Returns the previous status, or null when the order does
+ * not exist. Shared by the admin status route and courier status updates (src/server/modules/shipping.ts).
+ */
+export async function applyOrderStatus(
+  q: Queryable,
+  id: string,
+  status: OrderStatusValue,
+  opts: { adminId?: string | null; note?: string } = {}
+): Promise<string | null> {
+  const current = (
+    await q.query<{ order_status: string; invoice_id: string }>("SELECT order_status, invoice_id FROM orders WHERE id = $1 FOR UPDATE", [id])
+  )[0];
+  if (!current) return null;
+  if (current.order_status !== status) {
+    const wasVoid = isVoidStatus(current.order_status);
+    const willBeVoid = isVoidStatus(status);
+    if (wasVoid !== willBeVoid) {
+      await setStockContext(q, {
+        reason: willBeVoid ? "sale_reversed" : "sale_reinstated",
+        reference: current.invoice_id,
+        note: opts.note ?? `Order ${current.order_status} → ${status}`,
+        adminId: opts.adminId,
+      });
+      await adjustStock(q, id, willBeVoid ? "restore" : "deduct");
+    }
+    await q.query("UPDATE orders SET order_status = $2, updated_at = now() WHERE id = $1", [id, status]);
+  }
+  return current.order_status;
+}
+
+export { withRetry };
+
 async function changeStatus(ctx: HandlerContext): Promise<HandlerResult> {
   const id = ctx.params.id;
   if (!isUuid(id)) throw new ApiError("Not found.", 404);
@@ -430,15 +468,7 @@ async function changeStatus(ctx: HandlerContext): Promise<HandlerResult> {
 
   const order = await withRetry(() =>
     tx(async (q) => {
-      const current = (await q.query<{ order_status: string }>("SELECT order_status FROM orders WHERE id = $1 FOR UPDATE", [id]))[0];
-      if (!current) throw new ApiError("Not found.", 404);
-      if (current.order_status !== status) {
-        const wasVoid = isVoidStatus(current.order_status);
-        const willBeVoid = isVoidStatus(status);
-        if (!wasVoid && willBeVoid) await adjustStock(q, id, "restore");
-        else if (wasVoid && !willBeVoid) await adjustStock(q, id, "deduct");
-        await q.query("UPDATE orders SET order_status = $2, updated_at = now() WHERE id = $1", [id, status]);
-      }
+      if ((await applyOrderStatus(q, id, status, { adminId: ctx.admin?.id })) === null) throw new ApiError("Not found.", 404);
       return loadOrder(q, id);
     })
   );
@@ -461,6 +491,25 @@ async function changePaymentStatus(ctx: HandlerContext): Promise<HandlerResult> 
 }
 
 export const routes: Route[] = [
+  {
+    // What a checkout screen needs (apps must not hard-code delivery charges).
+    method: "GET",
+    pattern: "/user-app/checkout/config",
+    auth: "public",
+    async handler() {
+      return {
+        data: {
+          currency: "BDT",
+          deliveryAreas: DELIVERY_AREAS.map((a) => ({ value: a.value, label: a.label, charge: a.charge })),
+          paymentMethods: [{ value: "CASH", label: "Cash on delivery" }],
+          phonePattern: PHONE_RE.source,
+          maxLines: MAX_LINES,
+          maxQuantityPerLine: MAX_QUANTITY,
+          invoicePrefix: BRAND.invoicePrefix,
+        },
+      };
+    },
+  },
   {
     method: "POST",
     pattern: "/public/orders",

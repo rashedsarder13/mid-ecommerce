@@ -1,12 +1,15 @@
 # API reference
 
-The Sutora shop runs on one API. The storefront and admin pages call it in-process (a plain function call, `dispatch()` in `src/server/router.ts`), and the very same routes are exposed over HTTP for mobile apps, scripts and integrations. This page documents the HTTP face. Every table below is generated from the `routes` arrays in `src/server/modules/*.ts` (53 routes).
+The Sutora shop runs on one API. The storefront and admin pages call it in-process (a plain function call, `dispatch()` in `src/server/router.ts`), and the very same routes are exposed over HTTP for mobile apps, scripts and integrations. This page documents the HTTP face. Every table below follows the `routes` arrays in `src/server/modules/*.ts` (83 routes).
+
+**Swagger / OpenAPI.** Open `https://<your-domain>/api/docs` for interactive Swagger UI (click **Authorize** and paste an access token to try admin routes), or download the OpenAPI 3.1 document from `/api/docs/openapi.json` to generate a client for the mobile app (for example with openapi-generator for Kotlin, Swift or Dart). The document is built from the live route table at request time, with per-route docs in `src/server/openapi/operations.ts`; a route without docs still appears, flagged `x-undocumented`, so the document can never silently miss an endpoint. Set `API_DOCS=off` to hide both pages.
 
 - [Base URL and conventions](#base-url-and-conventions)
 - [Authentication](#authentication)
 - [Errors](#errors)
 - [Endpoints](#endpoints)
-  - [Auth](#auth) · [Categories](#categories) · [Products](#products) · [Variant options](#variant-options) · [Settings](#settings) · [Pages](#pages) · [Orders](#orders) · [Customers](#customers) · [Dashboard report](#dashboard-report) · [Media](#media) · [Chat (admin)](#chat-admin)
+  - [Auth](#auth) · [Categories](#categories) · [Products](#products) · [Variant options](#variant-options) · [Settings](#settings) · [Pages](#pages) · [Orders](#orders) · [Checkout config and order tracking](#checkout-config-and-order-tracking) · [Customers](#customers) · [Dashboard report](#dashboard-report) · [Media](#media) · [Chat (admin)](#chat-admin) · [Inventory](#inventory) · [Barcode labels](#barcode-labels) · [Shipping](#shipping)
+- [Courier webhooks](#courier-webhooks)
 - [Media files at `/media`](#media-files-at-media)
 - [Visitor chat endpoints (`/api/chat`)](#visitor-chat-endpoints-apichat)
 - [Examples](#examples)
@@ -85,7 +88,8 @@ The body is always `{ "message": "..." }`.
 | `405` | `Method not allowed.` The path exists but not for that method |
 | `409` | Conflict: duplicate slug, SKU or option name; an item that is still in use (for example a category with products); items that sold out during checkout |
 | `413` | Image larger than 4 MB (admin upload); chat message body too large (visitor chat) |
-| `429` | Too many failed logins (10 per 15 minutes per IP + email, 50 per IP) or phone lookups (20 per 10 minutes per IP); visitor chat rate limit (20 messages a minute, 5 new conversations an hour per connection) |
+| `429` | Too many failed logins (10 per 15 minutes per IP + email, 50 per IP), phone lookups (20 per 10 minutes per IP) or order tracking requests (30 per 10 minutes per IP); visitor chat rate limit (20 messages a minute, 5 new conversations an hour per connection) |
+| `502` | A courier refused a booking or status request, or could not be reached. The message carries the courier's own reason, e.g. `Steadfast: recipient phone: The recipient phone must be 11 digits.` |
 | `500` | `Something went wrong.` The real error is in the server log. A missing or short `JWT_SECRET` returns `Server configuration error: ...` |
 
 ## Endpoints
@@ -201,13 +205,13 @@ An **option** (attribute) is something like Colour or Weight; its **values** are
 
 ### Settings
 
-`{ logo, sliders, phone, email, address }`: `sliders` is the hero slider, `[{ image, url? }]`. The row is created the first time it is saved, so `data` is `null` until then.
+`{ logo, sliders, phone, email, address, lowStockThreshold }`: `sliders` is the hero slider, `[{ image, url? }]`; `lowStockThreshold` (default 5) is the stock level at or below which a SKU counts as low. The row is created the first time it is saved, so `data` is `null` until then.
 
 | Method | Path | Auth | Request | Response `data` |
 | --- | --- | --- | --- | --- |
 | GET | `/user-app/settings` | public | none | Settings or `null` |
 | GET | `/admin-app/settings` | admin | none | Settings or `null` |
-| PATCH | `/admin-app/settings` | admin | Partial. Only the fields you send change: `logo` (max 500), `phone` (max 50), `email` (valid address, max 254), `address` (max 500), `sliders` (max 20 slides, each `{ image (required), url? }`; `null` clears). `""` or `null` clears a text field. | Settings |
+| PATCH | `/admin-app/settings` | admin | Partial. Only the fields you send change: `logo` (max 500), `phone` (max 50), `email` (valid address, max 254), `address` (max 500), `sliders` (max 20 slides, each `{ image (required), url? }`; `null` clears), `lowStockThreshold` (whole number 0 to 100000). `""` or `null` clears a text field. | Settings |
 
 ### Pages
 
@@ -240,9 +244,12 @@ An **order**:
       "productVariant": { "id": "uuid", "sku": "MCRB", "image": "...", "price": 950, "salePrice": 850,
         "variantAttributes": [{ "attribute": { "name": "Colour" }, "attributeValue": { "value": "Ruby" } }] }
     }
-  ]
+  ],
+  "shipment": null
 }
 ```
+
+`shipment` is the order's live courier shipment (or its most recent cancelled one), in the [shipment shape](#shipping), or `null` before the order is shipped.
 
 Order lines are a **snapshot**: names, SKUs and prices stay as they were when the order was placed, even if the product changes or is deleted (`productVariant` can then be `null`). Statuses: `pending`, `on_hold`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`, `returned`, `completed`. Payment statuses: `pending`, `paid`, `failed`, `refunded`, `partially_refunded`.
 
@@ -252,7 +259,7 @@ Order lines are a **snapshot**: names, SKUs and prices stay as they were when th
 | GET | `/admin-app/orders` | admin | `page`, `limit`, `sort` = `-createdAt` (default), `createdAt`, `-totalAmount`, `totalAmount`; `search` (invoice id, phone or name); `startDate`, `endDate` (`YYYY-MM-DD`, inclusive Dhaka days); `filter` `{ status?, paymentStatus? }` | Order list + pagination |
 | GET | `/admin-app/orders/summary` | admin | `startDate`, `endDate` | `{ total, statuses: { pending: n, on_hold: n, ... } }` with all 9 status keys |
 | GET | `/admin-app/orders/:id` | admin | none | Order |
-| PATCH | `/admin-app/orders/:id/status` | admin | Body `{ status }`. Moving into `cancelled` or `returned` puts the stock back and lowers sold counts; moving out of them takes it again. | Order |
+| PATCH | `/admin-app/orders/:id/status` | admin | Body `{ status }`. Moving into `cancelled` or `returned` puts the stock back and lowers sold counts; moving out of them takes it again (both recorded in the stock history). | Order |
 | PATCH | `/admin-app/orders/:id/payment-status` | admin | Body `{ paymentStatus }` | Order |
 
 **Checkout body (`POST /public/orders`):**
@@ -268,6 +275,15 @@ Order lines are a **snapshot**: names, SKUs and prices stay as they were when th
 | `shippingCharge` | Optional. If sent it must equal the charge for the area. |
 
 Everything else (prices, `subtotalAmount`, `totalAmount`) is **ignored**: the server prices the order from the database. It checks stock, takes it and records the customer (by phone) in one transaction. Orders start as `pending` / payment `pending`. The invoice id is `SUT` plus a counter starting at 1001.
+
+### Checkout config and order tracking
+
+For the mobile app's checkout and "track my order" screens.
+
+| Method | Path | Auth | Request | Response `data` |
+| --- | --- | --- | --- | --- |
+| GET | `/user-app/checkout/config` | public | none | `{ currency: "BDT", deliveryAreas: [{ value: "INSIDE", label: "Inside Dhaka", charge: 80 }, ...], paymentMethods: [{ value: "CASH", label: "Cash on delivery" }], phonePattern, maxLines: 50, maxQuantityPerLine: 99, invoicePrefix: "SUT" }`. Read delivery charges from here instead of hard-coding them. |
+| GET | `/public/orders/track` | public | Query `invoiceId` (e.g. `SUT1001`, case-insensitive) and `phone` (the checkout phone). 404 when either does not match (the same answer for both, so order numbers cannot be probed). 30 requests per 10 minutes per IP (429). | `{ invoiceId, orderStatus, paymentStatus, paymentMethod, subtotalAmount, shippingCharge, totalAmount, orderArea, createdAt, updatedAt, items: [{ name, slug, image, sku, variantName, quantity, salePrice }], shipment: { courier, courierLabel, trackingCode, trackingUrl, status, statusLabel, updatedAt, events: [{ status, statusLabel, message, createdAt }] } or null }` |
 
 ### Customers
 
@@ -329,6 +345,108 @@ The inbox of the built-in live chat. Shapes:
 | DELETE | `/admin-app/chat/conversations/:id` | admin | none. Deletes the conversation and all its messages. | |
 
 For how the chat behaves (polling intervals, limits, privacy) see [CHAT.md](CHAT.md).
+
+### Inventory
+
+Stock is kept per variant (SKU). An **inventory item** is:
+
+```json
+{
+  "variantId": "uuid", "sku": "MC01", "productId": "uuid", "productName": "Cloudspun Merino 8-Ply", "productSlug": "cloudspun-merino-8-ply",
+  "productActive": true, "categoryId": 1, "categoryName": "Merino Wool", "variantName": "Ruby", "image": "products/x.webp",
+  "price": 850, "salePrice": 760, "isInventory": true, "quantity": 24,
+  "lowStockThreshold": null, "effectiveThreshold": 5, "status": "in_stock", "updatedAt": "..."
+}
+```
+
+`status` is `in_stock`, `low_stock` (at or below `effectiveThreshold`), `out_of_stock` or `untracked` (made to order, `isInventory: false`). `lowStockThreshold` is the SKU's own threshold; `null` follows the store setting.
+
+Every change of stock is recorded as a **stock movement** `{ id, variantId, productId, productName, sku, change, quantityBefore, quantityAfter, reason, reasonLabel, reference, note, admin: { id, email } | null, createdAt }`. The records are written by a database trigger, so checkout, order status changes, product edits and adjustments all appear. System reasons: `initial`, `sale` (reference = invoice id), `sale_reversed` (order cancelled or returned), `sale_reinstated`, `product_edit`. Manual reasons: `restock`, `adjustment`, `stock_count`, `damaged`, `lost`, `customer_return`.
+
+| Method | Path | Auth | Request | Response `data` |
+| --- | --- | --- | --- | --- |
+| GET | `/admin-app/inventory` | admin | `page`, `limit`, `search` (SKU or product name), `status` = `all`, `in_stock`, `low_stock`, `out_of_stock`, `untracked`, `attention` (low + out), `categoryId`, `sort` = `name` (default), `-name`, `sku`, `quantity`, `-quantity`, `-updatedAt`; `filter` may also carry `{ status, categoryId, isActive }` | Inventory items + pagination |
+| GET | `/admin-app/inventory/summary` | admin | none | `{ totalSkus, trackedSkus, outOfStock, lowStock, totalUnits, stockValue, retailValue, lowStockThreshold }` (values in BDT at selling and regular price) |
+| GET | `/admin-app/inventory/reasons` | admin | none | `[{ value, label, manual }]` |
+| GET | `/admin-app/inventory/sku/:sku` | admin | SKU, case-insensitive (for barcode scanners) | Inventory item (404 if unknown) |
+| POST | `/admin-app/inventory/adjust` | admin | Body `{ items: [{ sku \| variantId, mode: "add" \| "remove" \| "set", quantity }], reason?, note?, reference? }`: 1 to 200 items, one transaction. `reason` defaults to `adjustment` and must be a manual reason. 400 when a SKU does not track stock or would go below 0; 404 for an unknown SKU. | The updated inventory items |
+| PATCH | `/admin-app/inventory/:variantId` | admin | Body `{ lowStockThreshold }`: whole number 0 to 100000, or `null` to follow the store setting | Inventory item |
+| GET | `/admin-app/inventory/movements` | admin | `page`, `limit`, `search` (SKU, product name or reference), `sku`, `variantId`, `reason`, `direction` = `in` or `out`, `startDate`, `endDate` | Stock movements, newest first + pagination |
+
+### Barcode labels
+
+A **label template** describes the printed label: `{ widthMm, heightMm, layout: "roll" | "sheet", columns, rows, marginMm, gapMm, fields: { storeName, productName, variant, price, regularPrice, sku, barcode }, barcodeHeightMm, fontScale, align: "center" | "left", border }`. `roll` prints one label per page (thermal label printers); `sheet` lays `columns × rows` labels on A4. Barcodes are **Code 128** of the SKU.
+
+| Method | Path | Auth | Request | Response `data` |
+| --- | --- | --- | --- | --- |
+| GET | `/admin-app/labels/template` | admin | none | `{ template, defaults, presets: [{ id, name, template }], storeName }` |
+| PUT | `/admin-app/labels/template` | admin | A label template. Out-of-range numbers are clamped; 400 when the labels do not fit on A4, the barcode is taller than the label, or no field is chosen. | The saved template |
+| POST | `/admin-app/labels/data` | admin | Body `{ items?: [{ sku \| variantId, copies? }], productIds?: [uuid], copiesFromStock?: boolean }`. Copies default to 1 (0 to 500 each, at most 3000 labels); `copiesFromStock` makes it one label per unit in stock. 404 lists unknown SKUs. | `[{ variantId, productId, sku, productName, variantName, price, salePrice, quantity, isInventory, copies, barcodeSvg }]`. `barcodeSvg` is a ready SVG document of the barcode (bars only) |
+
+### Shipping
+
+Parcels are booked with **Steadfast**, **Pathao** or **RedX** through their merchant APIs, or recorded by hand for any other courier (`manual`). Credentials come from environment variables (see [SETUP.md](SETUP.md#10-couriers-steadfast-pathao-redx)). A **shipment**:
+
+```json
+{
+  "id": "uuid", "orderId": "uuid", "courier": "steadfast", "courierLabel": "Steadfast",
+  "consignmentId": "1424107", "trackingCode": "15BAEB8A", "trackingUrl": "https://steadfast.com.bd/t/15BAEB8A",
+  "merchantRef": "SUT1042", "status": "in_transit", "statusLabel": "In transit", "courierStatus": "pending",
+  "codAmount": 1780, "deliveryFee": 60, "weightKg": 0.5, "note": "Please call before delivery",
+  "isActive": true, "lastSyncedAt": "...", "lastError": null, "createdAt": "...", "updatedAt": "...",
+  "order": { "invoiceId": "SUT1042", "orderName": "...", "orderPhone": "...", "totalAmount": 1780, "orderStatus": "shipped", "orderArea": "INSIDE" },
+  "events": [{ "id": 1, "status": "pending", "statusLabel": "Booked, awaiting pickup", "courierStatus": "in_review", "message": "...", "source": "booking", "createdAt": "..." }]
+}
+```
+
+`status` is the shop's own vocabulary, the same for every courier: `pending` (booked, awaiting pickup), `in_transit`, `on_hold`, `delivered`, `partial_delivered`, `returned`, `cancelled`, `unknown`; `courierStatus` keeps the courier's wording. `order` and `events` are included where noted. Status changes move the order: **booked** → `shipped` (from pending, on hold, confirmed or processing), **delivered / partially delivered** → `delivered` (and a pending payment becomes `paid`), **returned** → `returned` (stock goes back). An order has at most one live shipment (`isActive`).
+
+| Method | Path | Auth | Request | Response `data` |
+| --- | --- | --- | --- | --- |
+| GET | `/admin-app/couriers` | admin | none | `[{ code, label, configured, missing: [env var names], webhookConfigured, supportsBalance, bookingFields: [{ name, label, required, help? }] }]`, including `manual` |
+| GET | `/admin-app/couriers/:courier/balance` | admin | `steadfast` | `{ courier, balance }` |
+| GET | `/admin-app/couriers/pathao/stores` | admin | none (needs only the Pathao sign-in variables, to find `PATHAO_STORE_ID`) | `[{ id, name, address }]` |
+| GET | `/admin-app/couriers/pathao/cities` | admin | none | `[{ id, name }]` |
+| GET | `/admin-app/couriers/pathao/cities/:cityId/zones` | admin | none | `[{ id, name }]` |
+| GET | `/admin-app/couriers/pathao/zones/:zoneId/areas` | admin | none | `[{ id, name, homeDelivery }]` |
+| GET | `/admin-app/couriers/redx/areas` | admin | `district` (e.g. `Dhaka`) or `postCode` (4 digits) | `[{ id, name, postCode, district, division }]` |
+| POST | `/admin-app/orders/:id/shipments` | admin | Booking body (below). 400 for an order that is cancelled, returned, delivered or completed, or a courier that is not set up; 409 when the order already has a live shipment; 502 when the courier refuses. | 201 Shipment (with `order` and `events`) |
+| GET | `/admin-app/orders/:id/shipments` | admin | none | The order's shipments, newest first, with `events` |
+| POST | `/admin-app/shipments/bulk` | admin | The booking body plus `orderIds` (1 to 50). Steadfast, Pathao or manual (RedX needs an area per parcel). Each order is booked on its own. | `{ booked, failed, results: [{ orderId, ok, shipment?, error? }] }` |
+| GET | `/admin-app/shipments` | admin | `page`, `limit`, `search` (invoice, phone, name, consignment id or tracking code), `courier`, `status` (`open` or a status), `active` = `true` (default) / `false` / `all`, `startDate`, `endDate`, `sort` = `-createdAt` (default), `createdAt`, `-updatedAt` | Shipments with `order` + pagination |
+| GET | `/admin-app/shipments/stats` | admin | none | `{ byStatus: { pending: n, ... }, open, codPending, codCollected }` for live shipments |
+| GET | `/admin-app/shipments/statuses` | admin | none | `[{ value, label }]` |
+| GET | `/admin-app/shipments/:id` | admin | none | Shipment with `order` and `events` |
+| POST | `/admin-app/shipments/:id/sync` | admin | none. Asks the courier for the current status. | Shipment |
+| POST | `/admin-app/shipments/sync` | admin | `limit` (default 40). Syncs live, unfinished shipments, longest-unchecked first. | `{ checked, updated, failed: [{ id, error }] }` |
+| PATCH | `/admin-app/shipments/:id/status` | admin | Body `{ status, message? }`. Sets the status by hand (the way to move a manual courier's parcel along); has the same effect on the order as a courier update. | Shipment |
+| POST | `/admin-app/shipments/:id/cancel` | admin | Body `{ reason? }`. Cancels on the shop's side: the order can be booked again and a Shipped order goes back to Processing. Also cancel the parcel in the courier's portal. | Shipment |
+
+**Booking body:**
+
+| Field | Rules |
+| --- | --- |
+| `courier` | Required: `steadfast`, `pathao`, `redx` or `manual` |
+| `codAmount` | Cash the rider collects, 0 or more. Default: the order total, or 0 when the order is already paid |
+| `weightKg` | 0.1 to 30, default 0.5 |
+| `note` | Max 500. Default: the customer's delivery note |
+| `itemDescription` | Max 500. Default: built from the order lines, e.g. `2x Cloudspun Merino 8-Ply (Ruby)` |
+| `recipientName`, `recipientPhone`, `recipientAddress` | Defaults: the order's name, phone and address (without the note) |
+| `options` | Courier-specific. Steadfast: `{ deliveryType: "home" \| "point" }`. Pathao: `{ cityId?, zoneId?, areaId?, deliveryType: "normal" \| "on_demand" }` (Pathao can detect the location from the address when left out). RedX: `{ areaId, areaName }` (required). Manual: `{ courierName?, trackingCode?, consignmentId?, trackingUrl? }` |
+
+The order's invoice id is sent as the merchant reference (`SUT1042`); a re-booking after a cancellation sends `SUT1042-2`, and so on, because couriers refuse duplicate references.
+
+## Courier webhooks
+
+Couriers push status changes to `POST https://<your-domain>/api/webhooks/couriers/<courier>`. These are not part of `ecommerce-svc` (no envelope). Register the URL in the courier's merchant panel and set the matching secret in the environment; a webhook whose secret is not set answers `503` and changes nothing.
+
+| Courier | URL | Authentication | Answer |
+| --- | --- | --- | --- |
+| Steadfast | `/api/webhooks/couriers/steadfast` | `Authorization: Bearer <STEADFAST_WEBHOOK_TOKEN>` | 200 `{ status: "success", message }` |
+| Pathao | `/api/webhooks/couriers/pathao` | `X-PATHAO-Signature: <PATHAO_WEBHOOK_SECRET>` | 202, with the `X-Pathao-Merchant-Webhook-Integration-Secret` header Pathao checks |
+| RedX | `/api/webhooks/couriers/redx?token=<REDX_WEBHOOK_TOKEN>` | the `token` query value (or an `X-Webhook-Token` header) | 200 |
+
+Wrong or missing secrets get `401`. Updates for parcels the shop does not know (booked outside the admin) are acknowledged and ignored. As a safety net for missed webhooks, `GET /api/cron/shipments` with `Authorization: Bearer <CRON_SECRET>` syncs up to 40 unfinished shipments (Vercel Cron sends that header when `CRON_SECRET` is set).
 
 ## Media files at `/media`
 

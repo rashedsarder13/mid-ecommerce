@@ -3,6 +3,7 @@ import { getOrderStatusSummary, listOrdersPage } from "@/lib/repository";
 import { ORDER_STATUSES, orderStatusLabel } from "@/lib/order-status";
 import { hasAny, readChoice, readDate, readPaging, readText, SearchParams } from "@/lib/list-params";
 import { OrdersTable } from "@/components/admin/OrdersTable";
+import { listCouriers } from "@/lib/ops-repository";
 import { OrderStatusCards } from "@/components/admin/OrderStatusCards";
 import { AdminListView, ListFilter } from "@/components/admin/AdminListView";
 
@@ -41,9 +42,10 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     endDate: readDate(params, "to"),
     sort: readChoice(params, "sort", SORTS.map((s) => s.value)),
   };
-  const [{ items: orders, pageInfo }, statusSummary] = await Promise.all([
+  const [{ items: orders, pageInfo }, statusSummary, couriers] = await Promise.all([
     listOrdersPage(query),
     getOrderStatusSummary({ startDate: query.startDate, endDate: query.endDate }),
+    listCouriers(),
   ]);
   const currentParams = () =>
     new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
@@ -86,7 +88,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
               {filtered ? "No orders match these filters." : "No orders have been placed yet."}
             </div>
           ) : (
-            <OrdersTable orders={orders} startIndex={(pageInfo.page - 1) * pageInfo.limit} />
+            <OrdersTable orders={orders} startIndex={(pageInfo.page - 1) * pageInfo.limit} couriers={couriers} />
           )}
         </div>
       </AdminListView>

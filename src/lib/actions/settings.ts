@@ -10,6 +10,7 @@ export type StoreSettingsPayload = {
   email: string;
   address: string;
   logo: string;
+  lowStockThreshold: number;
 };
 
 export async function saveStoreSettingsAction(payload: StoreSettingsPayload): Promise<ActionResult> {
@@ -21,6 +22,7 @@ export async function saveStoreSettingsAction(payload: StoreSettingsPayload): Pr
         email: payload.email.trim(),
         address: payload.address.trim(),
         logo: payload.logo.trim(),
+        lowStockThreshold: payload.lowStockThreshold,
       },
     });
   } catch (err) {

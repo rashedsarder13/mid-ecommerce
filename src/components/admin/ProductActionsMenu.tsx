@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { Boxes, Eye, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { Boxes, Eye, MoreVertical, Pencil, Tag, Trash2 } from "lucide-react";
 import { Product } from "@/lib/types";
 import { StockDialog } from "@/components/admin/StockUpdateButton";
 import { useDeleteProduct } from "@/components/admin/useDeleteProduct";
@@ -12,7 +12,7 @@ const itemClass =
   "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-black/80 hover:bg-cream focus:bg-cream focus:outline-none";
 
 /**
- * Three-dot row menu: View, Update Stock, Edit, Delete.
+ * Three-dot row menu: View, Update Stock, Print Labels, Edit, Delete.
  * Fixed positioning so the table's overflow container doesn't clip it.
  */
 export function ProductActionsMenu({ product, backParam }: { product: Product; backParam: string }) {
@@ -97,6 +97,9 @@ export function ProductActionsMenu({ product, backParam }: { product: Product; b
           >
             <Boxes size={15} className="text-black/50" /> Update Stock
           </button>
+          <Link role="menuitem" href={`/admin/labels?product=${product.id}`} className={itemClass}>
+            <Tag size={15} className="text-black/50" /> Print Labels
+          </Link>
           <Link role="menuitem" href={`/admin/products/${product.id}${backParam}`} className={itemClass}>
             <Pencil size={15} className="text-black/50" /> Edit
           </Link>

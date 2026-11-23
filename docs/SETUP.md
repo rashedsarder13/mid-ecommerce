@@ -13,6 +13,7 @@ Contents
 7. [Post-deploy checklist](#7-post-deploy-checklist)
 8. [Backups](#8-backups)
 9. [Troubleshooting](#9-troubleshooting)
+10. [Couriers (Steadfast, Pathao, RedX)](#10-couriers-steadfast-pathao-redx)
 
 ---
 
@@ -81,7 +82,7 @@ npm run dev
 ```
 
 - `db:migrate` applies every SQL file in `db/migrations/` that has not been applied yet and records it in a `schema_migrations` table. Running it again does nothing. It prints `applied ...` or `skip ... (already applied)` for each file.
-- `db:seed` fills an empty database with the demo store: 8 categories, 26 products (14 of them with colour or weight options), 3 hero slides, placeholder artwork stored in the database, and your first admin. If a catalogue already exists it skips the catalogue and only makes sure settings and an admin exist.
+- `db:seed` fills an empty database with the demo store: 12 categories (Yarn and Tools & Notions group the others), 32 products (14 of them with colour or weight options) with openly licensed photos from `scripts/seed-images/` (credits in `CREDITS.md` there), 3 hero slides, a starting stock history, all stored in the database, and your first admin. With `--demo-orders` it also adds demo customers, orders and their courier shipments. If a catalogue already exists it skips the catalogue and only makes sure settings and an admin exist.
 - Seed flags (put them after `--`):
 
   | Flag | Effect |
@@ -124,6 +125,15 @@ Every variable in `.env.example`. Variables starting with `NEXT_PUBLIC_` (and `I
 | `NEXT_PUBLIC_SITE_URL` | Recommended in production | `http://localhost:3000` | The public address of the shop, for example `https://sutora.shop`. Used for canonical links, `sitemap.xml`, `robots.txt` and social share previews. A trailing slash is ignored. |
 | `IMAGE_UNOPTIMIZED` | No | off | Set to `1` to serve images as stored, without Next.js image optimization. A fallback if optimized images misbehave. |
 | `NEXT_PUBLIC_CHAT_PROVIDER` | No | `native` | `native` (built-in chat) or `none` (no chat). |
+| `API_DOCS` | No | on | `off` hides the Swagger UI (`/api/docs`) and the OpenAPI document. The API itself keeps working. |
+| `STEADFAST_API_KEY`, `STEADFAST_SECRET_KEY` | For Steadfast | none | Steadfast merchant API keys. See [section 10](#10-couriers-steadfast-pathao-redx). |
+| `STEADFAST_WEBHOOK_TOKEN` | For Steadfast webhooks | none | The bearer token you enter in Steadfast's webhook settings. |
+| `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`, `PATHAO_USERNAME`, `PATHAO_PASSWORD`, `PATHAO_STORE_ID` | For Pathao | none | Pathao merchant API credentials and the pickup store id. |
+| `PATHAO_WEBHOOK_SECRET` | For Pathao webhooks | none | The secret you enter in Pathao's webhook settings. |
+| `REDX_API_TOKEN` | For RedX | none | RedX open API token. |
+| `REDX_WEBHOOK_TOKEN` | For RedX webhooks | none | Any long random string; part of the webhook URL you give RedX. |
+| `STEADFAST_BASE_URL`, `PATHAO_BASE_URL`, `REDX_BASE_URL` | No | production URLs | Point a courier at its sandbox while testing. |
+| `CRON_SECRET` | For the scheduled status sync | none | Protects `GET /api/cron/shipments`. |
 
 About `JWT_SECRET`: changing it invalidates every access token that was already issued. Open admin pages renew themselves through their refresh token, so admins are usually not even asked to sign in again. If the secret leaked, change it **and** reset every admin password with `npm run admin:create` (section 5), which revokes their refresh tokens.
 
@@ -284,3 +294,43 @@ A product in the cart was deactivated, deleted or changed, or someone else bough
 
 **I changed something directly in the database and the shop still shows the old data**
 Storefront reads are cached for 60 seconds, and only changes made through the admin panel (or the REST API) flush that cache at once. Wait a minute.
+
+---
+
+## 10. Couriers (Steadfast, Pathao, RedX)
+
+The admin can book parcels with Steadfast, Pathao and RedX directly from an order (or many orders at once from the order list), and record any other courier's tracking by hand. Each courier is optional: set the environment variables of the ones you use (locally in `.env.local`, on Vercel under **Settings → Environment Variables**, then redeploy). **Admin → Shipments** shows which couriers are connected and whether their webhook is set up.
+
+| Courier | Where to get the credentials | Variables | Sandbox for testing |
+| --- | --- | --- | --- |
+| Steadfast | Steadfast merchant panel (portal.packzy.com) → API settings | `STEADFAST_API_KEY`, `STEADFAST_SECRET_KEY` | none; book one real test parcel and cancel it in the portal |
+| Pathao | Pathao merchant panel → Developer API | `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`, `PATHAO_USERNAME` (your merchant login), `PATHAO_PASSWORD`, `PATHAO_STORE_ID` | `PATHAO_BASE_URL=https://courier-api-sandbox.pathao.com` with Pathao's sandbox credentials |
+| RedX | RedX merchant panel → Developer API | `REDX_API_TOKEN` | `REDX_BASE_URL=https://sandbox.redx.com.bd/v1.0.0-beta` |
+
+**Pathao store id.** Set the four Pathao sign-in variables first, then call `GET /admin-app/couriers/pathao/stores` (Swagger UI at `/api/docs` makes this easy) to see your stores, and set `PATHAO_STORE_ID` to the pickup store's id. The Pathao access token is fetched and renewed automatically and shared by all server instances (table `courier_tokens`).
+
+### Status updates (webhooks)
+
+Couriers tell the shop when a parcel moves. Register these URLs in each courier's merchant panel and set the matching secret:
+
+| Courier | Webhook URL | Secret |
+| --- | --- | --- |
+| Steadfast | `https://<your-domain>/api/webhooks/couriers/steadfast` | Enter a long random token as the webhook's bearer token in Steadfast, and the same value as `STEADFAST_WEBHOOK_TOKEN` |
+| Pathao | `https://<your-domain>/api/webhooks/couriers/pathao` | Enter a long random secret in Pathao, and the same value as `PATHAO_WEBHOOK_SECRET`. Pathao checks the integration header the shop sends back; if Pathao's docs give you a different value than the one built in, set it as `PATHAO_WEBHOOK_INTEGRATION_SECRET` |
+| RedX | `https://<your-domain>/api/webhooks/couriers/redx?token=<REDX_WEBHOOK_TOKEN>` | Pick a long random string for `REDX_WEBHOOK_TOKEN` and put it in the URL |
+
+Generate a random secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+
+What the shop does with an update: **delivered** (or partially delivered) marks the order Delivered and a pending payment Paid; **returned** marks it Returned, which puts its stock back; everything else (picked up, in transit, on hold) is shown on the order's timeline.
+
+### Scheduled sync (safety net)
+
+If a webhook is missed, **Admin → Shipments → Refresh all statuses** asks the couriers directly. To do it automatically, set `CRON_SECRET` and call `GET https://<your-domain>/api/cron/shipments` on a schedule with the header `Authorization: Bearer <CRON_SECRET>`. On Vercel, add a `vercel.json` like the one below; Vercel Cron sends the header itself when `CRON_SECRET` is set (Hobby plans allow one run a day, Pro plans more often):
+
+```json
+{ "crons": [{ "path": "/api/cron/shipments", "schedule": "0 */3 * * *" }] }
+```
+
+### Before you rely on it
+
+The integrations follow each courier's published merchant API and were tested against a stand-in server, not against live accounts. Book one test parcel per courier (in the sandbox where there is one), check that it appears in the courier's panel with the right cash-to-collect amount, and watch the order's shipping timeline change when the courier updates it. Couriers do not offer a common cancel API: **Cancel** in the admin frees the order for a new booking, but you must also cancel the parcel in the courier's portal if it has not been picked up.

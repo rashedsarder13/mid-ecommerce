@@ -17,6 +17,9 @@ import {
   Users,
   KeyRound,
   MessageCircle,
+  Boxes,
+  Truck,
+  Tag,
 } from "lucide-react";
 import { useState } from "react";
 import { logoutAction } from "@/lib/actions/auth";
@@ -30,7 +33,10 @@ const NAV = [
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
   { href: "/admin/variants", label: "Variants", icon: Layers },
   { href: "/admin/products", label: "Products", icon: Package },
+  { href: "/admin/inventory", label: "Inventory", icon: Boxes },
+  { href: "/admin/labels", label: "Barcode Labels", icon: Tag },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
+  { href: "/admin/shipments", label: "Shipments", icon: Truck },
   { href: "/admin/chat", label: "Live Chat", icon: MessageCircle },
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/home-sections", label: "Home Sections", icon: LayoutTemplate },

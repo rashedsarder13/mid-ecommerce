@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { ChevronRight, Printer } from "lucide-react";
+import { ChevronRight, Printer, Truck } from "lucide-react";
 import { Order } from "@/lib/types";
 import { formatBdt } from "@/lib/currency";
 import { formatDate, formatTime } from "@/lib/format-date";
@@ -11,6 +11,8 @@ import { ProductThumb } from "@/components/ui/ProductThumb";
 import { VariantBadge } from "@/components/ui/VariantBadge";
 import { OrderStatusSelect } from "@/components/admin/OrderStatusSelect";
 import { PaymentStatusSelect } from "@/components/admin/PaymentStatusSelect";
+import { BulkBookDialog } from "@/components/admin/ops/BulkBookDialog";
+import type { CourierInfo } from "@/lib/ops-repository";
 
 const COLUMNS = 11;
 
@@ -20,8 +22,9 @@ function invoicesHref(ids: string[], back: string) {
 
 /** Orders list with a serial column; each order expands (accordion) to show its products underneath. */
 /** `startIndex`: rows before this page, so serial numbers continue across pages. */
-export function OrdersTable({ orders, startIndex = 0 }: { orders: Order[]; startIndex?: number }) {
+export function OrdersTable({ orders, startIndex = 0, couriers = [] }: { orders: Order[]; startIndex?: number; couriers?: CourierInfo[] }) {
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const [booking, setBooking] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const listQuery = useSearchParams().toString();
   const listHref = listQuery ? `/admin/orders?${listQuery}` : "/admin/orders";
@@ -70,6 +73,15 @@ export function OrdersTable({ orders, startIndex = 0 }: { orders: Order[]; start
               className="rounded-full px-3 py-1.5 text-xs font-medium text-black/60 hover:bg-cream hover:text-black"
             >
               Clear
+            </button>
+          )}
+          {selected.length > 0 && couriers.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setBooking(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-sand bg-white px-4 py-1.5 text-xs font-semibold hover:border-brand hover:text-brand focus-ring"
+            >
+              <Truck size={14} /> Book courier ({selected.length})
             </button>
           )}
           {selected.length > 0 ? (
@@ -261,6 +273,16 @@ export function OrdersTable({ orders, startIndex = 0 }: { orders: Order[]; start
           })}
         </table>
       </div>
+      {booking && (
+        <BulkBookDialog
+          orders={orders.filter((o) => selectedIds.has(o.id)).map((o) => ({ id: o.id, reference: o.reference }))}
+          couriers={couriers}
+          onClose={() => {
+            setBooking(false);
+            setSelectedIds(new Set());
+          }}
+        />
+      )}
     </div>
   );
 }

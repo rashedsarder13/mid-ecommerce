@@ -171,7 +171,7 @@ export const routes: Route[] = [
     pattern: "/admin-app/products",
     auth: "admin",
     async handler(ctx) {
-      return { status: 201, data: await createProduct(ctx.body), message: "Product created." };
+      return { status: 201, data: await createProduct(ctx.body, { adminId: ctx.admin?.id }), message: "Product created." };
     },
   },
   {
@@ -180,7 +180,7 @@ export const routes: Route[] = [
     auth: "admin",
     async handler(ctx) {
       if (!isUuid(ctx.params.id)) throw new ApiError(NOT_FOUND, 404);
-      const product = await updateProduct(ctx.params.id, ctx.body);
+      const product = await updateProduct(ctx.params.id, ctx.body, { adminId: ctx.admin?.id });
       if (!product) throw new ApiError(NOT_FOUND, 404);
       return { data: product, message: "Product updated." };
     },

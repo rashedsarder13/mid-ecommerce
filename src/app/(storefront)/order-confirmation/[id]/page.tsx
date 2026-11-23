@@ -45,6 +45,12 @@ export default function OrderConfirmationPage({ params }: { params: Promise<{ id
           <h1 className="font-display text-2xl font-semibold">Order Placed Successfully</h1>
           <p className="text-black/60 text-sm">Thank you, {order.customer.fullName}! Your order reference is:</p>
           <span className="font-display text-xl font-semibold text-brand tracking-wide">{order.reference}</span>
+          <Link
+            href={`/track-order?${new URLSearchParams({ invoice: order.reference, phone: order.customer.phone })}`}
+            className="text-sm font-medium text-brand hover:underline"
+          >
+            Track this order
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">

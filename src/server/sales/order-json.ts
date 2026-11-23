@@ -1,5 +1,6 @@
 // Loads orders (with their snapshot lines) in the `BackendOrder` JSON shape (see src/lib/server/mappers.ts).
 import type { Queryable } from "@/server/db";
+import { currentShipments, type ShipmentJson } from "@/server/shipping/shipment-json";
 
 export type OrderLineJson = {
   id: string;
@@ -36,6 +37,8 @@ export type OrderJson = {
   createdAt: string;
   updatedAt: string;
   orderProducts: OrderLineJson[];
+  /** The live courier shipment (or the latest cancelled one), null before the order is shipped. */
+  shipment: ShipmentJson | null;
 };
 
 /** Columns of an order row (no lines); `o` is the alias of `orders`. */
@@ -45,7 +48,7 @@ export const ORDER_COLUMNS = `o.id, o.invoice_id AS "invoiceId", o.serial_id AS 
   o.total_amount::float8 AS "totalAmount", o.order_address AS "orderAddress", o.order_phone AS "orderPhone",
   o.order_name AS "orderName", o.order_area AS "orderArea", iso(o.created_at) AS "createdAt", iso(o.updated_at) AS "updatedAt"`;
 
-type OrderRow = Omit<OrderJson, "orderProducts">;
+type OrderRow = Omit<OrderJson, "orderProducts" | "shipment">;
 
 type LineRow = {
   order_id: string;
@@ -127,13 +130,11 @@ async function loadLines(q: Queryable, orderIds: string[]): Promise<Map<string, 
   return byOrder;
 }
 
-/** Adds the lines to already-selected order rows (one extra query, no matter how many orders). */
+/** Adds the lines and current shipment to already-selected order rows (two extra queries, no matter how many orders). */
 export async function attachLines(q: Queryable, rows: OrderRow[]): Promise<OrderJson[]> {
-  const lines = await loadLines(
-    q,
-    rows.map((r) => r.id)
-  );
-  return rows.map((r) => ({ ...r, orderProducts: lines.get(r.id) ?? [] }));
+  const ids = rows.map((r) => r.id);
+  const [lines, shipments] = await Promise.all([loadLines(q, ids), currentShipments(q, ids)]);
+  return rows.map((r) => ({ ...r, orderProducts: lines.get(r.id) ?? [], shipment: shipments.get(r.id) ?? null }));
 }
 
 /** One order with its lines, or null (also for a value that is not a UUID). */

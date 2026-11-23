@@ -38,6 +38,11 @@ export async function Footer() {
           <h3 className="font-display font-semibold mb-3 text-gold">Customer Service</h3>
           <ul className="space-y-2 text-sm text-white/70">
             <li>
+              <Link href="/track-order" className="hover:text-white">
+                Track Your Order
+              </Link>
+            </li>
+            <li>
               <Link href="/shipping" className="hover:text-white">
                 Shipping Policy
               </Link>

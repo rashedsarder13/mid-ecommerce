@@ -6,7 +6,7 @@ import { saveStoreSettingsAction } from "@/lib/actions/settings";
 import CommonImageComponent from "@/components/common/CommonImageComponent";
 import { useUploadImage } from "@/api_stores/mutations/useUploadImage";
 
-type Props = { phone: string; email: string; address: string; logo: string };
+type Props = { phone: string; email: string; address: string; logo: string; lowStockThreshold: number };
 
 export function StoreSettingsForm(initial: Props) {
   const router = useRouter();
@@ -18,6 +18,7 @@ export function StoreSettingsForm(initial: Props) {
   const [email, setEmail] = useState(initial.email);
   const [address, setAddress] = useState(initial.address);
   const [logo, setLogo] = useState(initial.logo);
+  const [threshold, setThreshold] = useState(String(initial.lowStockThreshold));
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const upload = useUploadImage("settings");
 
@@ -25,6 +26,11 @@ export function StoreSettingsForm(initial: Props) {
     e.preventDefault();
     setError(null);
     setSaved(false);
+    const lowStockThreshold = Number(threshold);
+    if (threshold.trim() === "" || !Number.isInteger(lowStockThreshold) || lowStockThreshold < 0) {
+      setError("Low-stock alert must be a whole number, 0 or more.");
+      return;
+    }
     startTransition(async () => {
       let logoPath = logo.trim();
       try {
@@ -33,7 +39,7 @@ export function StoreSettingsForm(initial: Props) {
         setError(err instanceof Error ? err.message : "Image upload failed.");
         return;
       }
-      const result = await saveStoreSettingsAction({ phone, email, address, logo: logoPath });
+      const result = await saveStoreSettingsAction({ phone, email, address, logo: logoPath, lowStockThreshold });
       if (!result.ok) {
         setError(result.error ?? "Failed to save settings.");
         return;
@@ -67,6 +73,25 @@ export function StoreSettingsForm(initial: Props) {
         <div>
           <label className="block text-sm font-medium mb-1">Logo</label>
           <CommonImageComponent fileName={logo} setImageFile={setLogoFile} onRemove={() => setLogo("")} />
+        </div>
+      </div>
+
+      <div className="surface rounded-2xl p-5 flex flex-col gap-3">
+        <h2 className="font-display font-semibold text-lg">Inventory</h2>
+        <div>
+          <label htmlFor="low-stock" className="block text-sm font-medium mb-1">
+            Low-stock alert at
+          </label>
+          <input
+            id="low-stock"
+            type="number"
+            min="0"
+            step="1"
+            value={threshold}
+            onChange={(e) => setThreshold(e.target.value)}
+            className={`${inputClass} sm:w-40`}
+          />
+          <p className="mt-1 text-xs text-black/50">A SKU with this many units or fewer shows as low stock. You can set a different number for a single SKU on the Inventory page.</p>
         </div>
       </div>
 

@@ -88,6 +88,8 @@ export type StoreSettings = {
   phone: string;
   email: string;
   address: string;
+  /** Stock at or below this counts as low (inventory alerts). */
+  lowStockThreshold: number;
 };
 
 export type OrderItem = {

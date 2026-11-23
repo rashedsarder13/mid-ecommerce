@@ -20,6 +20,7 @@ Sutora is an online shop for yarns, hooks and needles, built for sellers in Bang
 - Cart drawer and wishlist, kept in the shopper's browser (no account needed).
 - Guest checkout with cash on delivery, delivery area (Inside / Outside Dhaka) and a returning-customer prefill by phone number.
 - Policy pages (shipping, returns, privacy, terms) that you edit in the admin panel.
+- Order tracking by invoice number and phone (API: `GET /public/orders/track`), including the courier's tracking link and status history.
 - `sitemap.xml`, `robots.txt`, canonical links and a social share image.
 - A live chat button on every shop page (hidden on checkout).
 
@@ -28,6 +29,9 @@ Sutora is an online shop for yarns, hooks and needles, built for sellers in Bang
 - Dashboard: sales for today, yesterday, 7 and 30 days, orders by status, top products, recent orders.
 - Products (variants, SKUs, stock, active on/off, rich-text description, image upload), categories, variant options (Colour, Weight, ...), home sections, hero slides, CMS pages and store settings (logo, phone, email, address).
 - Orders: search, filters, status and payment status changes, printable packing invoices. Customers list with order totals.
+- **Inventory:** stock per SKU with low-stock and out-of-stock views, store-wide and per-SKU low-stock alerts, stock value, bulk adjustments with a reason (restock, stock count, damaged, lost, customer return), a SKU box that works with USB/Bluetooth barcode scanners, and a complete **stock history** (every sale, cancellation, return, product edit and adjustment, with who did it).
+- **Couriers:** book parcels with **Steadfast**, **Pathao** or **RedX** from an order (or many orders at once), or record any other courier's tracking by hand. Statuses arrive by courier webhook (with a scheduled sync as a safety net) and move the order along: delivered orders become Delivered and paid, returned parcels become Returned and their stock goes back. Shipments page with COD on the way and courier connection status.
+- **Barcode labels:** design price/barcode labels (size, fields, text size, alignment) with presets for thermal label rolls and A4 sticker sheets, pick SKUs and copies (or "one label per unit in stock"), preview and print. Barcodes are Code 128 of the SKU, readable by any scanner.
 - Live Chat inbox with unread badge and optional desktop alerts.
 - Change password; sessions refresh automatically while a page is open.
 
@@ -37,7 +41,7 @@ Built in, no third-party account. See [docs/CHAT.md](docs/CHAT.md).
 
 **API**
 
-The in-process API is also exposed at `/api/v1/ecommerce-svc/...` (Bearer-token auth for admin routes). See [docs/API.md](docs/API.md).
+The in-process API is also exposed at `/api/v1/ecommerce-svc/...` (Bearer-token auth for admin routes), for the mobile app and integrations. Interactive **Swagger UI** at `/api/docs` and the **OpenAPI 3.1** document at `/api/docs/openapi.json`, both generated from the live route table. See [docs/API.md](docs/API.md).
 
 ## Tech stack
 
@@ -86,7 +90,7 @@ Needs Node.js **22.9 or newer**, npm, and a free [Neon](https://neon.tech) accou
    npm run db:seed
    ```
 
-   Add `-- --demo-orders` for a guided tour with 8 demo customers and 16 demo orders:
+   The demo catalogue has 12 categories (two levels), 32 products with real photos (see [scripts/seed-images/CREDITS.md](scripts/seed-images/CREDITS.md)) and a starting stock history. Add `-- --demo-orders` for a guided tour with 8 demo customers, 16 demo orders and their courier shipments:
    `npm run db:seed -- --demo-orders`.
    **Warning:** `npm run db:seed -- --reset` deletes all store data (orders, customers, products, categories, settings, pages, images and chat conversations) before seeding. Admin accounts are kept. Never run it against a live shop.
 
@@ -110,6 +114,7 @@ Needs Node.js **22.9 or newer**, npm, and a free [Neon](https://neon.tech) accou
 | `npm run db:migrate` | Apply new SQL files from `db/migrations/` (safe to repeat; applied files are skipped) |
 | `npm run db:seed` | Demo catalogue, settings and first admin. Flags after `--`: `--demo-orders`, `--reset`, `--reset-admins`, `--help` |
 | `npm run admin:create -- <email> <password> [name]` | Create an admin, or reset the password of an existing one (also revokes that admin's refresh tokens) |
+| `npm run seed:images` | Re-download the demo photos from Openverse into `scripts/seed-images/` (already committed; only needed to refresh them). Flags: `--force`, `--only=<keys>`, `--review=<dir>` |
 
 The three `db:*` / `admin:*` scripts read `.env` and then `.env.local`. A value passed on the command line wins over both files, for example `DATABASE_URL=... npm run db:migrate`.
 
@@ -134,6 +139,9 @@ The three `db:*` / `admin:*` scripts read `.env` and then `.env.local`. A value 
    │     src/server/db.ts  ───────►  Postgres (Neon)
    │
    ├─ /api/v1/ecommerce-svc/...    REST adapter: the same dispatch() over HTTP, for external clients
+   ├─ /api/docs (+ /openapi.json)  Swagger UI and the OpenAPI document, built from the route table
+   ├─ /api/webhooks/couriers/:c    Steadfast / Pathao / RedX status callbacks  ─► src/server/shipping/
+   ├─ /api/cron/shipments          scheduled courier status sync (CRON_SECRET)
    ├─ /media/<folder>/<file>       images, read from the `media` table
    └─ /api/chat, /api/chat/messages  visitor chat (cookie identity), shares src/server/chat/service.ts
 ```
@@ -155,8 +163,9 @@ The three `db:*` / `admin:*` scripts read `.env` and then `.env.local`. A value 
 **Folder map**
 
 ```
-db/migrations/           SQL migrations (0001_init.sql, 0002_chat.sql)
-scripts/                 db-migrate.mjs, db-seed.mjs, create-admin.mjs (+ lib/: driver, demo data, demo artwork)
+db/migrations/           SQL migrations (0001_init, 0002_chat, 0003_rate_limits, 0004_inventory_shipping)
+scripts/                 db-migrate.mjs, db-seed.mjs, create-admin.mjs, fetch-seed-images.mjs (+ lib/: driver, demo data, artwork)
+scripts/seed-images/     demo product and category photos (webp) with CREDITS.md
 docs/                    SETUP.md, API.md, CHAT.md, brand/ (logo files and brand guide)
 src/app/(storefront)/    shop pages
 src/app/admin/           admin login, dashboard pages, invoices, /admin/session refresh route
@@ -164,7 +173,8 @@ src/app/api/             REST adapter (v1/ecommerce-svc) and visitor chat routes
 src/app/media/           image serving route
 src/proxy.ts             admin route guard and session refresh
 src/lib/                 repository.ts (reads), actions/ (writes), server/ (api, session, mappers), brand.ts, delivery.ts, seo.ts, media.ts
-src/server/              router.ts, http.ts, db.ts, modules/ (endpoints), catalog/, sales/, chat/, auth/
+src/server/              router.ts, http.ts, db.ts, modules/ (endpoints), catalog/, sales/, chat/, auth/,
+                         inventory/ (stock history context), couriers/ (Steadfast, Pathao, RedX), shipping/, openapi/
 src/components/          storefront, admin, chat, product, layout and shared UI components
 ```
 
@@ -179,6 +189,9 @@ src/components/          storefront, admin, chat, product, layout and shared UI 
 - **Customers are identified by phone number** (Bangladeshi mobile, 11 digits starting `01`, for example `01712345678`). A new order updates that customer's saved name and address.
 - **Invoice numbers** look like `SUT1001`: the prefix `SUT` (from `src/lib/brand.ts`) plus a counter that starts at 1001.
 - **Time zone.** Date filters and dashboard periods use Asia/Dhaka calendar days.
+- **Stock history** is written by a database trigger on `product_variants.quantity` (migration 0004), so no code path can change stock without a record. Each writer tags its transaction with a reason (`sale`, `sale_reversed`, `restock`, ...), a reference (such as the invoice id) and the admin (`src/server/inventory/stock-context.ts`). Untracked (made-to-order) variants are not logged.
+- **Low stock** means at or below the store's threshold (Store Settings, default 5) or the SKU's own threshold.
+- **Shipments.** An order has at most one live shipment. Booking moves a pending/on-hold/confirmed/processing order to Shipped. A courier's "delivered" (or "partially delivered") moves the order to Delivered and a pending payment to Paid; "returned" moves it to Returned, which puts the stock back. Cancelling a shipment in the admin frees the order for a new booking (re-bookings send `SUT1001-2` and so on as the merchant reference) and returns a Shipped order to Processing; also cancel the parcel in the courier's portal. Courier credentials live in environment variables, never in the database.
 
 ## More documentation
 
@@ -191,5 +204,7 @@ src/components/          storefront, admin, chat, product, layout and shared UI 
 
 - **One option group per product page.** The product page shows one button per variant under each option name. Mixing two options on a single product (for example Colour and Weight together) produces duplicate-looking buttons and no combination picker. Keep each product to a single option, or create one product per second option.
 - **Customer lookup by phone is public.** `GET /public/users/phone/:phone` powers the checkout prefill and returns the saved name and address for any valid phone number. Anyone who guesses a number can read that customer's details. It is rate limited to 20 lookups per 10 minutes per IP (429), which slows enumeration but does not remove the exposure; consider removing the prefill before you grow.
-- **No rate limiting on admin login.** Use a long, unique admin password. (Live chat has its own limits.)
+- **Admin login is rate limited** (10 failed attempts per 15 minutes per IP and email); still use a long, unique admin password.
+- **Courier APIs were built from the couriers' public documentation** and tested against a mock, not against live merchant accounts. Before going live, book one test parcel per courier (Pathao and RedX have sandboxes) and confirm the webhook arrives. Couriers do not offer a common cancel API, so a cancelled shipment must also be cancelled in the courier's portal.
+- **No customer accounts or online payment yet.** Checkout is guest cash on delivery; there is no customer login (orders are tracked by invoice number and phone), no bKash/Nagad/SSLCommerz, no coupons and no product reviews.
 - **Images live in Postgres.** This is simple and fine for a small catalogue. Images of deleted products or categories are not cleaned up automatically (only images replaced through the admin forms are). If the catalogue grows large, move images to object storage.

@@ -18,42 +18,59 @@ export const SLIDES = [
 ];
 
 /**
- * Categories in insertion order (ids 1..8 on a fresh database).
+ * Categories in insertion order (ids 1..12 on a fresh database).
+ * parent: slug of the parent category (a two-level tree: Yarn and Tools & Notions group the leaf categories).
  * header: position in the header navigation (max 3). feature: home-page section { serial, label } (max 6).
  * art/bg/tint/scale: the generated round-friendly category image.
  */
 export const CATEGORIES = [
   {
-    slug: "merino-wool", name: "Merino Wool", header: 1, feature: { serial: 1, label: "Merino Favourites" },
+    slug: "merino-wool", parent: "yarn", name: "Merino Wool", header: 1, feature: { serial: 1, label: "Merino Favourites" },
     bg: "#2f3c8f", tint: "#eee4cf", art: { kind: "ball", style: "fine" }, scale: 0.5,
   },
   {
-    slug: "cotton-yarn", name: "Cotton Yarn", header: 2, feature: { serial: 2, label: "Breathable Cotton" },
+    slug: "cotton-yarn", parent: "yarn", name: "Cotton Yarn", header: 2, feature: { serial: 2, label: "Breathable Cotton" },
     bg: "#cfdcc7", tint: "#e9dec7", art: { kind: "cone" }, scale: 0.5,
   },
   {
-    slug: "acrylic-yarn", name: "Acrylic Yarn", header: null, feature: null,
+    slug: "acrylic-yarn", parent: "yarn", name: "Acrylic Yarn", header: null, feature: null,
     bg: "#f0c36a", tint: "#2d4aa8", art: { kind: "ball", style: "fine" }, scale: 0.5,
   },
   {
-    slug: "chunky-bulky", name: "Chunky & Bulky", header: 3, feature: { serial: 3, label: "Cosy Chunky Picks" },
+    slug: "chunky-bulky", parent: "yarn", name: "Chunky & Bulky", header: 3, feature: { serial: 3, label: "Cosy Chunky Picks" },
     bg: "#ecd6c4", tint: "#a24f26", art: { kind: "ball", style: "chunky" }, scale: 0.5,
   },
   {
-    slug: "baby-soft", name: "Baby Soft", header: null, feature: null,
+    slug: "baby-soft", parent: "yarn", name: "Baby Soft", header: null, feature: null,
     bg: "#f6dfe4", tint: "#efbfcc", art: { kind: "pack", colors: ["#efbfcc", "#bcd9ea", "#efe29a", "#f8f5ee", "#f2c3a5", "#8ed1b0"] }, scale: 0.5,
   },
   {
-    slug: "crochet-thread", name: "Crochet Thread", header: null, feature: null,
+    slug: "crochet-thread", parent: "yarn", name: "Crochet Thread", header: null, feature: null,
     bg: "#cde3e0", tint: "#e3a53c", art: { kind: "thread" }, scale: 0.5,
   },
   {
-    slug: "needles-hooks", name: "Needles & Hooks", header: null, feature: { serial: 4, label: "Tools of the Trade" },
+    slug: "needles-hooks", parent: "tools-notions", name: "Needles & Hooks", header: null, feature: { serial: 4, label: "Tools of the Trade" },
     bg: "#dfe3f5", tint: "#c9a566", art: { kind: "needles", tones: ["#e0c28a", "#d4b377", "#c9a566", "#dcbb82", "#cfae6d"], widths: [16, 19, 22, 25, 28] }, scale: 0.5,
   },
   {
-    slug: "accessories", name: "Accessories", header: null, feature: null,
+    slug: "accessories", parent: "tools-notions", name: "Accessories", header: null, feature: null,
     bg: "#f3e3c2", tint: "#2f3c8f", art: { kind: "tote" }, scale: 0.5,
+  },
+  {
+    slug: "yarn", name: "Yarn", header: null, feature: null,
+    bg: "#e7e1d3", tint: "#9b1c31", art: { kind: "ball", style: "fine" }, scale: 0.5,
+  },
+  {
+    slug: "tools-notions", name: "Tools & Notions", header: null, feature: null,
+    bg: "#d9dff0", tint: "#c9a566", art: { kind: "needles", tones: ["#e0c28a", "#d4b377", "#c9a566"], widths: [18, 22, 26] }, scale: 0.5,
+  },
+  {
+    slug: "kits-patterns", name: "Kits & Patterns", header: null, feature: { serial: 5, label: "Starter Kits" },
+    bg: "#f2dccd", tint: "#e3a53c", art: { kind: "kit" }, scale: 0.5,
+  },
+  {
+    slug: "embroidery", parent: "tools-notions", name: "Embroidery", header: null, feature: null,
+    bg: "#e9d7e6", tint: "#9b1c31", art: { kind: "thread" }, scale: 0.5,
   },
 ];
 
@@ -423,6 +440,68 @@ export const PRODUCTS = [
       "Hand-turned from sheesham wood with a smooth spiral to guide your yarn. It keeps your ball from rolling away and looks lovely on a shelf between projects.",
     ],
     specs: [["Material", "Natural sheesham wood, oil finish"], ["Diameter", "15 cm"], ["Height", "8 cm"], ["Care", "Wipe clean with a dry cloth"]],
+  },
+
+  {
+    slug: "beginner-crochet-kit", name: "Beginner Crochet Kit", category: "kits-patterns", ageDays: 13, sold: 34,
+    price: 1650, discount: fixed(200), sku: "KC01", stock: 15,
+    art: { kind: "kit" }, tint: "#e3a53c", imageSub: "Yarn, hooks and pattern",
+    short: "Everything you need to learn to crochet: four cotton yarns, three hooks, markers and a step-by-step pattern.",
+    intro: [
+      "Learn to crochet with everything in one box. Four soft cotton yarns, three ergonomic hooks, stitch markers, a darning needle and an illustrated pattern that takes you from your first chain to a finished coaster set.",
+      "A thoughtful gift for a friend who has always wanted to try.",
+    ],
+    specs: [["Contents", "4 x 50 g cotton yarn, hooks 3.5 / 4 / 5 mm, 10 markers, darning needle, pattern booklet"], ["Skill level", "Complete beginner"], ["Makes", "A set of 4 coasters and a small pouch"]],
+  },
+  {
+    slug: "amigurumi-bunny-kit", name: "Amigurumi Bunny Kit", category: "kits-patterns", ageDays: 6, sold: 11,
+    price: 1250, discount: fixed(100), sku: "KB01", stock: 10,
+    art: { kind: "pack", colors: ["#f8f5ee", "#efbfcc", "#cdbba0", "#26262b", "#efbfcc", "#f8f5ee"] }, tint: "#efbfcc", imageSub: "Makes one 20 cm bunny",
+    short: "Crochet a 20 cm cuddly bunny: yarn, safety eyes, stuffing, hook and pattern included.",
+    intro: [
+      "Crochet a cuddly 20 cm bunny with floppy ears. The kit includes milk-cotton yarn in three colours, safety eyes, polyester stuffing, a 3 mm hook and a photo-by-photo pattern.",
+    ],
+    specs: [["Contents", "3 x 50 g milk-cotton yarn, 3 mm hook, safety eyes, stuffing, darning needle, pattern"], ["Skill level", "Confident beginner"], ["Finished size", "About 20 cm tall"]],
+  },
+  {
+    slug: "chunky-throw-blanket-kit", name: "Chunky Throw Blanket Kit", category: "kits-patterns", ageDays: 3, sold: 4,
+    price: 3200, discount: percent(10), sku: "KK01", stock: 6,
+    art: { kind: "ball", style: "chunky" }, tint: "#cdbba0", imageSub: "Throw, 100 x 120 cm",
+    short: "Knit a cosy 100 x 120 cm throw in a weekend with super-bulky yarn and 15 mm needles.",
+    intro: [
+      "Knit a cosy throw in a weekend. Five balls of super-bulky yarn, a pair of 15 mm birch needles and an easy garter-and-rib pattern make a 100 x 120 cm blanket you will reach for every winter evening.",
+    ],
+    specs: [["Contents", "5 x 200 g super-bulky yarn, 15 mm birch needles, pattern"], ["Skill level", "Beginner"], ["Finished size", "About 100 x 120 cm"]],
+  },
+  {
+    slug: "embroidery-floss-set", name: "Embroidery Floss Set, 50 Colours", category: "embroidery", ageDays: 27, sold: 63,
+    price: 750, discount: fixed(60), sku: "EF01", stock: 30,
+    art: { kind: "thread" }, tint: "#9b1c31", imageSub: "50 skeins, 8 m each",
+    short: "Fifty colourfast six-strand cotton skeins with bobbins and an organiser box.",
+    intro: [
+      "Fifty colourfast six-strand cotton skeins for embroidery, cross-stitch and friendship bracelets. Each skein is 8 m long and comes with a bobbin and numbered label in a clear organiser box.",
+    ],
+    specs: [["Contents", "50 skeins (8 m each), 50 bobbins, organiser box"], ["Fibre", "100% long-staple cotton, six strands"], ["Care", "Colourfast, wash at 40°C"]],
+  },
+  {
+    slug: "bamboo-embroidery-hoop-set", name: "Bamboo Embroidery Hoop Set", category: "embroidery", ageDays: 24, sold: 38,
+    price: 560, discount: null, sku: "HP01", stock: 22,
+    art: { kind: "kit" }, tint: "#c08650", imageSub: "4 hoops, 10 to 25 cm",
+    short: "Four smooth bamboo hoops (10, 15, 20 and 25 cm) with brass screws that hold fabric drum-tight.",
+    intro: [
+      "Four smooth bamboo hoops with brass tension screws that keep your fabric drum-tight while you stitch. Pretty enough to frame a finished piece right in the hoop.",
+    ],
+    specs: [["Sizes", "10, 15, 20 and 25 cm"], ["Material", "Natural bamboo, brass screws"], ["Includes", "4 hoops"]],
+  },
+  {
+    slug: "embroidery-needle-kit", name: "Embroidery Needle and Scissors Kit", category: "embroidery", ageDays: 17, sold: 29,
+    price: 420, discount: fixed(40), sku: "EN01", stock: 3,
+    art: { kind: "needles", tones: ["#cfd3da", "#bfc4cc"], widths: [10, 10] }, tint: "#bfc4cc", imageSub: "30 needles + stork scissors",
+    short: "Thirty assorted embroidery needles, a threader and classic stork scissors in a tin.",
+    intro: [
+      "Thirty assorted embroidery and cross-stitch needles, a needle threader, a thimble and classic gold-tone stork scissors, all in a pocket-sized tin.",
+    ],
+    specs: [["Contents", "30 needles (sizes 3 to 9), threader, thimble, stork scissors, tin"], ["Material", "Nickel-plated steel"]],
   },
 ];
 

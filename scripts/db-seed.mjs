@@ -1,5 +1,6 @@
-// Fills a fresh database with the Sutora demo store: settings, categories, attributes, products with
-// colour variants, generated SVG artwork (stored in the `media` table) and the first admin account.
+// Fills a fresh database with the Sutora demo store: settings, categories (two levels), attributes, products with
+// colour variants, product and category photos (scripts/seed-images, see scripts/fetch-seed-images.mjs; generated
+// SVG artwork stands in for any photo that is missing), stored in the `media` table, and the first admin account.
 //
 // Usage: npm run db:seed [-- <flags>]
 //   (no flags)       seed the catalogue, settings and first admin (skips the catalogue when one exists)
@@ -11,6 +12,9 @@
 //
 // The first admin is created from ADMIN_EMAIL + ADMIN_PASSWORD (min. 8 characters) when no admin exists yet.
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createPool, describeError, hashPassword } from "./lib/db.mjs";
 import {
   CATEGORIES,
@@ -45,6 +49,7 @@ const HOUR_MS = 3_600_000;
 const DHAKA_OFFSET_MS = 6 * HOUR_MS;
 const SHIPPING = { INSIDE: 80, OUTSIDE: 120 };
 const DEMO_SKUS = [...new Set(DEMO_ORDERS.flatMap((o) => o.items.map(([sku]) => sku)))];
+const SEED_IMAGES = join(dirname(fileURLToPath(import.meta.url)), "seed-images");
 const ADMIN_HINT = 'Run  npm run admin:create -- you@example.com "a-strong-password"  to create the first admin.';
 
 /* ------------------------------------------------------------------ */
@@ -55,9 +60,15 @@ const slugify = (value) =>
   String(value).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 /** Folder-relative media path with a content hash, so a re-seed with changed art never hits a stale cache. */
-function mediaPath(folder, base, svg) {
-  const hash = createHash("sha1").update(svg).digest("hex").slice(0, 8);
-  return `${folder}/${base}_${hash}.svg`;
+function mediaPath(folder, base, data, ext) {
+  const hash = createHash("sha1").update(data).digest("hex").slice(0, 8);
+  return `${folder}/${base}_${hash}.${ext}`;
+}
+
+/** The downloaded photo for a seed image, if there is one (scripts/seed-images/<folder>/<base>.webp). */
+function seedPhoto(folder, base) {
+  const file = join(SEED_IMAGES, folder, `${base}.webp`);
+  return existsSync(file) ? readFileSync(file) : null;
 }
 
 /**
@@ -99,17 +110,25 @@ function dhakaMidnightMs(now) {
 
 function buildCatalog(now) {
   const media = [];
-  const addMedia = (folder, base, svg) => {
-    const path = mediaPath(folder, base, svg);
-    media.push({ path, folder, originalName: `${base}.svg`, svg });
+  let photos = 0;
+  /** Stores the downloaded photo for folder/base when there is one, else the generated SVG (built lazily). */
+  const addMedia = (folder, base, makeSvg) => {
+    const photo = folder === "slides" ? null : seedPhoto(folder, base);
+    const data = photo ?? Buffer.from(makeSvg(), "utf8");
+    const ext = photo ? "webp" : "svg";
+    const path = mediaPath(folder, base, data, ext);
+    if (!media.some((m) => m.path === path)) {
+      if (photo) photos++;
+      media.push({ path, folder, originalName: `${base}.${ext}`, data, contentType: photo ? "image/webp" : "image/svg+xml" });
+    }
     return path;
   };
 
-  const slides = SLIDES.map((s) => ({ image: addMedia("slides", s.file, heroImage(s.art)), url: s.url }));
+  const slides = SLIDES.map((s) => ({ image: addMedia("slides", s.file, () => heroImage(s.art)), url: s.url }));
 
   const categories = CATEGORIES.map((c) => ({
     ...c,
-    image: addMedia("categories", c.slug, categoryImage({ bg: c.bg, art: c.art, tint: c.tint, scale: c.scale, id: `c${c.slug.replace(/-/g, "")}` })),
+    image: addMedia("categories", c.slug, () => categoryImage({ bg: c.bg, art: c.art, tint: c.tint, scale: c.scale, id: `c${c.slug.replace(/-/g, "")}` })),
     createdAt: now - CATEGORY_AGE_DAYS * DAY_MS,
   }));
   const categoryBySlug = new Map(categories.map((c) => [c.slug, c]));
@@ -137,13 +156,12 @@ function buildCatalog(now) {
         const hex = COLOURS[v.colour];
         if (!hex) throw new Error(`Unknown colour "${v.colour}".`);
         if (!colourOrder.includes(v.colour)) colourOrder.push(v.colour);
-        const svg = productImage({ art: p.art, tint: hex, name: p.name, sub: v.colour, id: `p${v.sku.toLowerCase()}` });
-        image = addMedia("products", `${p.slug}-${slugify(v.colour)}`, svg);
+        image = addMedia("products", `${p.slug}-${slugify(v.colour)}`, () =>
+          productImage({ art: p.art, tint: hex, name: p.name, sub: v.colour, id: `p${v.sku.toLowerCase()}` })
+        );
       } else {
         // simple products and weight variants share one image
-        sharedImage ??= addMedia(
-          "products",
-          p.slug,
+        sharedImage ??= addMedia("products", p.slug, () =>
           productImage({ art: p.art, tint: p.tint, name: p.name, sub: p.imageSub ?? "", id: `p${v.sku.toLowerCase()}` })
         );
         image = sharedImage;
@@ -183,7 +201,7 @@ function buildCatalog(now) {
     };
   });
 
-  return { media, slides, categories, products, colourOrder };
+  return { media, photos, slides, categories, products, colourOrder };
 }
 
 /* ------------------------------------------------------------------ */
@@ -192,6 +210,7 @@ function buildCatalog(now) {
 
 async function resetStore(client, { resetAdmins }) {
   const names = ["orders", "order_products", "customers", "product_variant_attributes", "product_variants", "products", "attribute_values", "attributes", "categories", "settings", "pages", "media"];
+  for (const extra of ["shipment_events", "shipments", "stock_movements", "courier_tokens"]) if (await hasTable(client, extra)) names.unshift(extra);
   const optional = await client.query("SELECT to_regclass('chat_messages') AS msgs, to_regclass('chat_conversations') AS convs");
   if (optional.rows[0].msgs) names.unshift("chat_messages");
   if (optional.rows[0].convs) names.unshift("chat_conversations");
@@ -208,10 +227,7 @@ async function seedCatalog(client, now) {
     client,
     "media",
     ["path", "folder", "original_name", "content_type", "size", "data"],
-    catalog.media.map((m) => {
-      const data = Buffer.from(m.svg, "utf8");
-      return [m.path, m.folder, m.originalName, "image/svg+xml", data.length, data];
-    }),
+    catalog.media.map((m) => [m.path, m.folder, m.originalName, m.contentType, m.data.length, m.data]),
     { suffix: "ON CONFLICT (path) DO UPDATE SET data = EXCLUDED.data, size = EXCLUDED.size, content_type = EXCLUDED.content_type" }
   );
 
@@ -234,6 +250,14 @@ async function seedCatalog(client, now) {
     { suffix: "RETURNING id, slug" }
   );
   const categoryId = new Map(categoryRows.rows.map((r) => [r.slug, r.id]));
+  const children = catalog.categories.filter((c) => c.parent);
+  for (const c of children) if (!categoryId.has(c.parent)) throw new Error(`Category "${c.slug}" has unknown parent "${c.parent}".`);
+  if (children.length > 0) {
+    await client.query(
+      "UPDATE categories c SET parent_id = v.parent FROM unnest($1::int[], $2::int[]) AS v(id, parent) WHERE c.id = v.id",
+      [children.map((c) => categoryId.get(c.slug)), children.map((c) => categoryId.get(c.parent))]
+    );
+  }
 
   // attributes: Colour (values used by the products) and Weight
   const colourAttr = { id: randomUUID(), name: "Colour", slug: "colour" };
@@ -276,6 +300,36 @@ async function seedCatalog(client, now) {
     variantRows
   );
   await bulkInsert(client, "product_variant_attributes", ["variant_id", "attribute_id", "attribute_value_id"], pvaRows);
+  await seedStockHistory(client);
+  return { photos: catalog.photos };
+}
+
+/** True when a table exists (newer features are skipped on an older schema). */
+async function hasTable(client, name) {
+  return !!(await client.query("SELECT to_regclass($1) AS t", [name])).rows[0].t;
+}
+
+/**
+ * A little stock history on top of the opening balances the database trigger records for every new variant:
+ * a supplier delivery, a stock count and a damaged unit.
+ */
+async function seedStockHistory(client) {
+  if (!(await hasTable(client, "stock_movements"))) return;
+  const context = (reason, reference, note) =>
+    client.query(
+      "SELECT set_config('sutora.stock_reason', $1, true), set_config('sutora.stock_reference', $2, true), set_config('sutora.stock_note', $3, true)",
+      [reason, reference ?? "", note ?? ""]
+    );
+  const adjust = async (reason, reference, note, changes) => {
+    await context(reason, reference, note);
+    for (const [sku, delta] of changes) {
+      await client.query("UPDATE product_variants SET quantity = GREATEST(quantity + $2, 0), updated_at = now() WHERE lower(sku) = lower($1)", [sku, delta]);
+    }
+  };
+  await adjust("restock", "PO-2026-014", "Monthly delivery from the mill", [["HC01", 24], ["EA01", 12], ["PB04", 10]]);
+  await adjust("stock_count", "COUNT-NOV", "Shelf count", [["SM01", -2]]);
+  await adjust("damaged", null, "Water damage in the store room", [["RC03", -1]]);
+  await context("", "", "");
 }
 
 /** Customers + orders built from the products currently in the database (snapshot like the live order flow). */
@@ -377,7 +431,41 @@ async function seedDemoOrders(client, now) {
     { casts: { variant_attributes: "::jsonb" } }
   );
 
+  await seedDemoShipments(client, orders);
   return { orders: orders.length, first: orders[0].serial, last: orders[orders.length - 1].serial };
+}
+
+/**
+ * Courier shipments for the demo orders that left the shop. They are stored as a manual courier named after the
+ * real one, so "Refresh status" never sends made-up consignment ids to a real courier API.
+ */
+async function seedDemoShipments(client, orders) {
+  if (!(await hasTable(client, "shipments"))) return;
+  const STATUS = { shipped: "in_transit", delivered: "delivered", completed: "delivered", returned: "returned" };
+  const shipped = orders.filter((o) => STATUS[o.status]);
+  for (const [i, o] of shipped.entries()) {
+    const courier = i % 2 === 0 ? "Steadfast" : "Pathao";
+    const tracking = courier === "Steadfast" ? `SF${(o.serial * 7919).toString(36).toUpperCase()}` : `DL${o.serial}${100 + i}`;
+    const status = STATUS[o.status];
+    const bookedAt = o.createdAt + 6 * HOUR_MS;
+    const { rows } = await client.query(
+      `INSERT INTO shipments (order_id, courier, courier_name, consignment_id, tracking_code, merchant_ref, status, courier_status,
+                              cod_amount, delivery_fee, weight_kg, note, last_synced_at, created_at, updated_at)
+       VALUES ($1, 'manual', $2, $3, $3, $4, $5, $5, $6, $7, 0.5, $8, $9, $10, $9) RETURNING id`,
+      [o.id, `${courier} (demo)`, tracking, `SUT${o.serial}`, status, o.total, o.area === "INSIDE" ? 60 : 110, o.note ?? null, iso(o.updatedAt), iso(bookedAt)]
+    );
+    const events = [["pending", "Booked with the courier.", bookedAt], ["in_transit", "Picked up by the rider.", bookedAt + 14 * HOUR_MS]];
+    if (status === "delivered") events.push(["delivered", "Delivered to the customer.", o.updatedAt]);
+    if (status === "returned") events.push(["returned", "Customer refused the parcel; it came back to the shop.", o.updatedAt]);
+    for (const [st, message, at] of events) {
+      await client.query("INSERT INTO shipment_events (shipment_id, status, message, source, created_at) VALUES ($1, $2, $3, 'admin', $4)", [
+        rows[0].id,
+        st,
+        message,
+        iso(Math.min(at, o.updatedAt)),
+      ]);
+    }
+  }
 }
 
 async function ensureAdmin(client) {
@@ -409,6 +497,8 @@ async function collectCounts(client) {
            (SELECT count(*) FROM customers)::int AS customers,
            (SELECT count(*) FROM orders)::int AS orders,
            (SELECT count(*) FROM admins)::int AS admins`);
+  const shipments = await hasTable(client, "shipments");
+  rows[0].shipments = shipments ? (await client.query("SELECT count(*)::int AS n FROM shipments")).rows[0].n : null;
   return rows[0];
 }
 
@@ -439,6 +529,7 @@ async function main() {
     let admin;
     let orderResult = null;
     let catalogSeeded = false;
+    let catalogResult = null;
     let counts;
 
     await client.query("BEGIN");
@@ -454,7 +545,7 @@ async function main() {
         console.log("Catalog already present — skipping (use --reset to start over)");
         await client.query("INSERT INTO settings (id, phone, email, address) VALUES (1, $1, $2, $3) ON CONFLICT (id) DO NOTHING", [SETTINGS.phone, SETTINGS.email, SETTINGS.address]);
       } else {
-        await seedCatalog(client, now);
+        catalogResult = await seedCatalog(client, now);
         catalogSeeded = true;
       }
 
@@ -476,9 +567,10 @@ async function main() {
     line("Categories", `${counts.categories} (${counts.header} in the header menu, ${counts.home_sections} home sections)`);
     line("Attributes", `${counts.attributes} (${counts.attribute_values} values)`);
     line("Products", `${counts.products} (${counts.variant_products} with variants, ${counts.products - counts.variant_products} simple), ${counts.variants} variants`);
-    line("Images", `${counts.media} SVGs in the media table (${(counts.media_bytes / 1024).toFixed(0)} KB)`);
+    line("Images", `${counts.media} in the media table (${(counts.media_bytes / 1024).toFixed(0)} KB${catalogResult ? `; ${catalogResult.photos} photos, the rest generated art` : ""})`);
     line("Customers", String(counts.customers));
     line("Orders", orderResult?.orders ? `${counts.orders} (SUT${orderResult.first} to SUT${orderResult.last})` : String(counts.orders));
+    if (counts.shipments !== null) line("Shipments", String(counts.shipments));
     line("Admin", admin.detail);
     for (const note of notes) console.log(`\n${note}`);
     if (admin.status === "missing" || admin.status === "invalid") console.log(`\n${ADMIN_HINT}`);
