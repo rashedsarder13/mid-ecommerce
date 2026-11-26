@@ -108,7 +108,7 @@ export const OPERATIONS: Record<string, OperationDoc> = {
     description:
       "The server prices the order from the database (client prices are ignored), checks and takes stock and records the customer by phone, all in one transaction.",
     body: ref("CheckoutInput"),
-    data: ref("Order"),
+    data: ref("PublicOrder"),
     status: 201,
     errors: [409],
   },

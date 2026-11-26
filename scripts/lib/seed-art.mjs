@@ -486,6 +486,46 @@ function strands(color, opacity, seed, width = 1600, height = 800) {
   return `<path d="${d}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" opacity="${opacity}"/>`;
 }
 
+/** The words on each hero slide, shared by the illustrated banner and the photo banner. */
+export const HERO_COPY = {
+  "new-season": {
+    eyebrow: "New season",
+    lines: ["New season yarns", "are here"],
+    sub: "Soft merino, breathable cotton, cosy chunky",
+    cta: "Shop now",
+  },
+  cod: {
+    eyebrow: "Nationwide delivery",
+    lines: ["Cash on delivery", "across all 64 districts"],
+    sub: "Inside Dhaka ৳80 · Outside Dhaka ৳120",
+    cta: "Start shopping",
+    size: 78,
+  },
+  baby: {
+    eyebrow: "Baby soft",
+    lines: ["Gentle yarns", "for little ones"],
+    sub: "Hypoallergenic bamboo blends",
+    cta: "Explore Baby Soft",
+  },
+};
+
+/**
+ * Transparent 1600x800 layer laid over a hero PHOTO: a dark wash on the left that fades out towards the centre,
+ * with the slide's headline in light type on top. The seed composites it onto the photo.
+ */
+export function heroOverlay(kind) {
+  const copy = HERO_COPY[kind];
+  if (!copy) throw new Error(`Unknown hero "${kind}"`);
+  const defs =
+    `<linearGradient id="ov-x" x1="0" y1="0" x2="1" y2="0">` +
+    `<stop offset="0" stop-color="#121633" stop-opacity=".9"/><stop offset=".42" stop-color="#121633" stop-opacity=".66"/>` +
+    `<stop offset=".72" stop-color="#121633" stop-opacity="0"/></linearGradient>`;
+  const body =
+    `<rect width="1600" height="800" fill="url(#ov-x)"/>` +
+    heroText({ ...copy, ink: "#ffffff", eyebrowColor: PAL.marigold, subColor: "#efe9dc", pill: PAL.marigold, pillText: PAL.ink });
+  return svgDoc(1600, 800, defs, body);
+}
+
 export function heroImage(kind) {
   const W = 1600;
   const H = 800;
@@ -503,10 +543,7 @@ export function heroImage(kind) {
       `<circle cx="1190" cy="395" r="330" fill="${PAL.marigold}" opacity=".12"/>` +
       balls.map((b) => b.body).join("") +
       heroText({
-        eyebrow: "New season",
-        lines: ["New season yarns", "are here"],
-        sub: "Soft merino, breathable cotton, cosy chunky",
-        cta: "Shop now",
+        ...HERO_COPY["new-season"],
         ink: PAL.paper,
         eyebrowColor: PAL.marigold,
         subColor: PAL.sand,
@@ -545,16 +582,12 @@ export function heroImage(kind) {
       b2.body +
       box +
       heroText({
-        eyebrow: "Nationwide delivery",
-        lines: ["Cash on delivery", "across all 64 districts"],
-        sub: "Inside Dhaka ৳80 · Outside Dhaka ৳120",
-        cta: "Start shopping",
+        ...HERO_COPY.cod,
         ink: PAL.ink,
         eyebrowColor: PAL.indigo,
         subColor: "#41456b",
         pill: PAL.indigo,
         pillText: "#ffffff",
-        size: 78,
       });
     return svgDoc(W, H, defs, body);
   }
@@ -577,10 +610,7 @@ export function heroImage(kind) {
       hearts +
       balls.map((b) => b.body).join("") +
       heroText({
-        eyebrow: "Baby soft",
-        lines: ["Gentle yarns", "for little ones"],
-        sub: "Hypoallergenic bamboo blends",
-        cta: "Explore Baby Soft",
+        ...HERO_COPY.baby,
         ink: PAL.indigoDark,
         eyebrowColor: "#b4506a",
         subColor: "#4b4f7a",

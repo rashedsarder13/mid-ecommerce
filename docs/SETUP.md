@@ -90,6 +90,7 @@ npm run dev
   | `--demo-orders` | Also creates 8 demo customers and 16 demo orders over the last 30 days, handy for exploring the dashboard. Skipped if orders already exist. |
   | `--reset` | **Deletes all store data first**: orders, customers, products, categories, options, settings, pages, images and chat conversations. Admin accounts are kept, order numbers restart at 1001, then the demo store is created again. |
   | `--reset-admins` | **Deletes every admin account.** A new first admin is created from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. |
+  | `--refresh-images` | For a store seeded before the photos existed: replaces the generated illustrations (products, categories, hero slides) with the photos from `scripts/seed-images/`, in place. Nothing else changes: ids, stock, orders, edits and images you uploaded are kept. Runs on its own. |
   | `--help` | Prints the usage text. |
 
 Open <http://localhost:3000> (shop) and <http://localhost:3000/admin> (admin panel; sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`).

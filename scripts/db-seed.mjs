@@ -8,6 +8,8 @@
 //                    admins are kept, order numbers restart at 1001
 //   --reset-admins   also delete every admin account (needs ADMIN_EMAIL + ADMIN_PASSWORD to create a new one)
 //   --demo-orders    also create 8 demo customers and 16 demo orders spread over the last 30 days
+//   --refresh-images swap the generated SVG artwork of an already seeded store for the photos in
+//                    scripts/seed-images (in place: ids, stock, orders and edits are kept; nothing else changes)
 //   --help           show this text
 //
 // The first admin is created from ADMIN_EMAIL + ADMIN_PASSWORD (min. 8 characters) when no admin exists yet.
@@ -30,7 +32,7 @@ import {
   buildDescription,
   salePriceOf,
 } from "./lib/seed-data.mjs";
-import { categoryImage, heroImage, productImage } from "./lib/seed-art.mjs";
+import { categoryImage, heroImage, heroOverlay, productImage } from "./lib/seed-art.mjs";
 
 const HELP = `Usage: npm run db:seed [-- <flags>]
 
@@ -38,11 +40,12 @@ const HELP = `Usage: npm run db:seed [-- <flags>]
   --reset          wipe all store data first (admins are kept; order numbers restart at 1001)
   --reset-admins   also delete every admin account
   --demo-orders    also create demo customers and orders
+  --refresh-images replace the generated artwork of an existing store with the downloaded photos (in place)
   --help           show this help
 
 Environment: DATABASE_URL (required), ADMIN_EMAIL + ADMIN_PASSWORD (first admin, password >= 8 characters).`;
 
-const KNOWN_FLAGS = new Set(["--reset", "--reset-admins", "--demo-orders", "--help"]);
+const KNOWN_FLAGS = new Set(["--reset", "--reset-admins", "--demo-orders", "--refresh-images", "--help"]);
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -69,6 +72,31 @@ function mediaPath(folder, base, data, ext) {
 function seedPhoto(folder, base) {
   const file = join(SEED_IMAGES, folder, `${base}.webp`);
   return existsSync(file) ? readFileSync(file) : null;
+}
+
+/**
+ * Hero banners from photos: each slide's photo (scripts/seed-images/slides/<file>.webp) with its headline laid
+ * over it. Returns file -> webp; a slide without a photo (or without the sharp library) keeps its generated art.
+ */
+async function composeSlides() {
+  const out = new Map();
+  let sharp;
+  try {
+    sharp = (await import("sharp")).default;
+  } catch {
+    return out;
+  }
+  for (const s of SLIDES) {
+    const photo = seedPhoto("slides", s.file);
+    if (!photo) continue;
+    const banner = await sharp(photo)
+      .resize(1600, 800, { fit: "cover" })
+      .composite([{ input: Buffer.from(heroOverlay(s.art), "utf8"), top: 0, left: 0 }])
+      .webp({ quality: 78, effort: 5 })
+      .toBuffer();
+    out.set(s.file, banner);
+  }
+  return out;
 }
 
 /**
@@ -108,12 +136,12 @@ function dhakaMidnightMs(now) {
 /* Catalogue (pure: builds rows + images, no database access)           */
 /* ------------------------------------------------------------------ */
 
-function buildCatalog(now) {
+function buildCatalog(now, slidePhotos = new Map()) {
   const media = [];
   let photos = 0;
   /** Stores the downloaded photo for folder/base when there is one, else the generated SVG (built lazily). */
   const addMedia = (folder, base, makeSvg) => {
-    const photo = folder === "slides" ? null : seedPhoto(folder, base);
+    const photo = folder === "slides" ? slidePhotos.get(base) ?? null : seedPhoto(folder, base);
     const data = photo ?? Buffer.from(makeSvg(), "utf8");
     const ext = photo ? "webp" : "svg";
     const path = mediaPath(folder, base, data, ext);
@@ -220,7 +248,7 @@ async function resetStore(client, { resetAdmins }) {
 }
 
 async function seedCatalog(client, now) {
-  const catalog = buildCatalog(now);
+  const catalog = buildCatalog(now, await composeSlides());
 
   // images first: everything below references them by path
   await bulkInsert(
@@ -302,6 +330,64 @@ async function seedCatalog(client, now) {
   await bulkInsert(client, "product_variant_attributes", ["variant_id", "attribute_id", "attribute_value_id"], pvaRows);
   await seedStockHistory(client);
   return { photos: catalog.photos };
+}
+
+/**
+ * Swaps generated seed artwork for photos in an existing store, in place. Every referenced image path that is a
+ * seed SVG ("<folder>/<base>_<hash>.svg") and has a photo for <base> is pointed at the photo; ids, stock, orders
+ * and admin edits are untouched, and images an admin uploaded are never matched. The replaced SVGs are deleted.
+ */
+async function refreshImages(client) {
+  const slidePhotos = await composeSlides();
+  const photoFor = (folder, base) => (folder === "slides" ? slidePhotos.get(base) ?? null : seedPhoto(folder, base));
+  const { rows } = await client.query(`
+    SELECT thumbnail_image AS p FROM products
+    UNION SELECT unnest(gallery_images) FROM products
+    UNION SELECT image FROM product_variants
+    UNION SELECT image FROM categories
+    UNION SELECT s->>'image' FROM settings, jsonb_array_elements(CASE WHEN jsonb_typeof(sliders) = 'array' THEN sliders ELSE '[]'::jsonb END) s
+    UNION SELECT product_image FROM order_products
+    UNION SELECT variant_image FROM order_products`);
+
+  const pairs = [];
+  const media = new Map();
+  for (const { p } of rows) {
+    const m = typeof p === "string" ? p.match(/^(products|categories|slides)\/(.+)_[0-9a-f]{8}\.svg$/) : null;
+    if (!m) continue;
+    const data = photoFor(m[1], m[2]);
+    if (!data) continue;
+    const path = mediaPath(m[1], m[2], data, "webp");
+    pairs.push([p, path]);
+    media.set(path, [path, m[1], `${m[2]}.webp`, "image/webp", data.length, data]);
+  }
+  if (pairs.length === 0) return { swapped: 0, added: 0, removed: 0 };
+
+  await bulkInsert(client, "media", ["path", "folder", "original_name", "content_type", "size", "data"], [...media.values()], {
+    suffix: "ON CONFLICT (path) DO UPDATE SET data = EXCLUDED.data, size = EXCLUDED.size, content_type = EXCLUDED.content_type",
+  });
+  await client.query("CREATE TEMP TABLE img_map (old text PRIMARY KEY, new text NOT NULL) ON COMMIT DROP");
+  await client.query("INSERT INTO img_map (old, new) SELECT * FROM unnest($1::text[], $2::text[])", [pairs.map((x) => x[0]), pairs.map((x) => x[1])]);
+
+  await client.query("UPDATE products p SET thumbnail_image = m.new FROM img_map m WHERE p.thumbnail_image = m.old");
+  await client.query(`
+    UPDATE products SET gallery_images = ARRAY(
+      SELECT COALESCE(m.new, g.path) FROM unnest(gallery_images) WITH ORDINALITY AS g(path, i) LEFT JOIN img_map m ON m.old = g.path ORDER BY g.i)
+     WHERE gallery_images && (SELECT array_agg(old) FROM img_map)`);
+  await client.query("UPDATE product_variants v SET image = m.new FROM img_map m WHERE v.image = m.old");
+  await client.query("UPDATE categories c SET image = m.new FROM img_map m WHERE c.image = m.old");
+  await client.query(`
+    UPDATE settings SET sliders = (
+      SELECT jsonb_agg(CASE WHEN m.new IS NULL THEN s.slide ELSE jsonb_set(s.slide, '{image}', to_jsonb(m.new)) END ORDER BY s.i)
+        FROM jsonb_array_elements(sliders) WITH ORDINALITY AS s(slide, i) LEFT JOIN img_map m ON m.old = s.slide->>'image')
+     WHERE jsonb_typeof(sliders) = 'array' AND jsonb_array_length(sliders) > 0`);
+  await client.query("UPDATE order_products o SET product_image = m.new FROM img_map m WHERE o.product_image = m.old");
+  await client.query("UPDATE order_products o SET variant_image = m.new FROM img_map m WHERE o.variant_image = m.old");
+
+  // The old artwork is now unused (unless a content page embeds it).
+  const removed = await client.query(
+    "DELETE FROM media WHERE path IN (SELECT old FROM img_map) AND NOT EXISTS (SELECT 1 FROM pages WHERE pages.details LIKE '%' || media.path || '%')"
+  );
+  return { swapped: pairs.length, added: media.size, removed: removed.rowCount };
 }
 
 /** True when a table exists (newer features are skipped on an older schema). */
@@ -517,12 +603,34 @@ async function main() {
   const reset = flags.includes("--reset");
   const resetAdmins = flags.includes("--reset-admins");
   const demoOrders = flags.includes("--demo-orders");
+  const refresh = flags.includes("--refresh-images");
+  if (refresh && (reset || resetAdmins || demoOrders)) {
+    throw Object.assign(new Error("--refresh-images runs on its own (a --reset seed already uses the photos)."), { usage: true });
+  }
 
   const pool = createPool();
   const client = await pool.connect();
   try {
     const schema = await client.query("SELECT to_regclass('categories') AS t");
     if (!schema.rows[0].t) throw Object.assign(new Error("The database has no tables yet. Run  npm run db:migrate  first, then seed again."), { usage: true });
+
+    if (refresh) {
+      await client.query("BEGIN");
+      let result;
+      try {
+        result = await refreshImages(client);
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      }
+      console.log(
+        result.swapped === 0
+          ? "No generated artwork with a matching photo was found; nothing changed."
+          : `Images refreshed: ${result.swapped} artwork reference${result.swapped === 1 ? "" : "s"} now use ${result.added} photo${result.added === 1 ? "" : "s"}; ${result.removed} old image${result.removed === 1 ? "" : "s"} removed.`
+      );
+      return;
+    }
 
     const now = Date.now();
     const notes = [];

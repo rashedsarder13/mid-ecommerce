@@ -87,6 +87,16 @@ export const CATEGORY_QUERIES = {
 };
 
 /**
+ * Home-page hero slides (SLIDES[].file -> searches). Slides need wide photos (landscape, at least 1000 px wide): the
+ * seed lays the slide's headline over the left side, so a photo whose subject sits right of centre works best.
+ */
+export const SLIDE_QUERIES = {
+  "new-season-yarns": { queries: ["colorful yarn skeins", "yarn skeins", "wool yarn"], keywords: "yarn" },
+  "cash-on-delivery": { queries: ["yarn balls basket", "colorful yarn balls", "cotton yarn balls"], keywords: "yarn" },
+  "gentle-yarns-for-little-ones": { queries: ["pastel yarn", "soft pastel yarn balls", "baby yarn"], keywords: "yarn" },
+};
+
+/**
  * Manual choices after reviewing the contact sheet (`--review`): key -> an Openverse image id to use,
  * { skip: n } to pass over the n best-ranked photos, or { query, id } to take a photo found by another search.
  * Keys not listed take the best-ranked photo.
@@ -100,6 +110,8 @@ export const PICKS = {
   "products/arm-knitting-mega-roving": { query: "chunky yarn", id: "73b6d4c8-5621-4ebc-9ed7-b0e96b288c97" },
   "products/petal-soft-bamboo-baby-lemon": { query: "yellow yarn", id: "5bd77249-414f-4d10-917d-303d7afcc8f9" },
   "products/lullaby-cotton-milk-dk-mint": { query: "green yarn", id: "9c7664d5-1367-45d7-817f-9b0751373f6f" },
+  "slides/cash-on-delivery": { query: "yarn basket", id: "e34f79f4-4267-4cfe-987b-23bba4f3f772" },
+  "slides/gentle-yarns-for-little-ones": { query: "colorful yarn balls", id: "bef18aab-c956-4dfe-8a11-7aec9c24931e" },
 };
 
 /** Extra words that rule a photo out for one keyword group (a linen texture matches "beige" but is not yarn). */

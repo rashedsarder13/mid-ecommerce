@@ -1,7 +1,7 @@
 // Downloads openly licensed photos for the demo catalogue from Openverse (https://openverse.org, which indexes
 // Flickr, Wikimedia Commons and other sources) and saves them, cropped to the storefront's ratios, in
-// scripts/seed-images/. `npm run db:seed` stores them in the media table; any missing photo falls back to the
-// generated SVG artwork. Run it again only to refresh the photo set; the results are committed to the repo.
+// scripts/seed-images/. `npm run db:seed` stores them in the media table (hero slides get their headline laid over
+// the photo); any missing photo falls back to the generated SVG artwork. Run it again only to refresh the photo set; the results are committed to the repo.
 //
 // Usage: npm run seed:images [-- <flags>]
 //   (no flags)        fetch every image that is not on disk yet
@@ -23,15 +23,15 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CATEGORIES, COLOURS, PRODUCTS } from "./lib/seed-data.mjs";
-import { CATEGORY_QUERIES, COLOUR_WORDS, EXCLUDE_WORDS, GROUP_EXCLUDE_WORDS, KEYWORD_GROUPS, PICKS, PRODUCT_TYPES } from "./lib/seed-image-queries.mjs";
+import { CATEGORIES, COLOURS, PRODUCTS, SLIDES } from "./lib/seed-data.mjs";
+import { CATEGORY_QUERIES, COLOUR_WORDS, EXCLUDE_WORDS, GROUP_EXCLUDE_WORDS, KEYWORD_GROUPS, PICKS, PRODUCT_TYPES, SLIDE_QUERIES } from "./lib/seed-image-queries.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "seed-images");
 const CACHE = join(tmpdir(), "sutora-seed-image-cache");
 const API = "https://api.openverse.org/v1/images/";
 const LICENSES = ["cc0", "pdm", "by", "by-sa"];
 const USER_AGENT = "sutora-demo-seed/1.0 (open-source e-commerce demo data)";
-const SIZES = { products: { width: 750, height: 1000 }, categories: { width: 600, height: 600 } };
+const SIZES = { products: { width: 750, height: 1000 }, categories: { width: 600, height: 600 }, slides: { width: 1600, height: 800 } };
 const API_GAP_MS = 3300;
 /** Candidates measured per colour variant (each costs one thumbnail of the 1000-a-day allowance). */
 const MAX_SCORED = 12;
@@ -59,6 +59,10 @@ const excludeRe = new RegExp(`\\b(${EXCLUDE_WORDS.map((w) => w.trim().replace(/[
 
 function jobs() {
   const list = [];
+  for (const s of SLIDES) {
+    const q = SLIDE_QUERIES[s.file] ?? { queries: ["yarn skeins"], keywords: "yarn" };
+    list.push({ key: `slides/${s.file}`, folder: "slides", label: s.file, queries: q.queries, keywords: KEYWORD_GROUPS[q.keywords], exclude: GROUP_EXCLUDE_WORDS[q.keywords] });
+  }
   for (const c of CATEGORIES) {
     const q = CATEGORY_QUERIES[c.slug] ?? { queries: [c.name], keywords: "yarn" };
     list.push({ key: `categories/${c.slug}`, folder: "categories", label: c.name, queries: q.queries, keywords: KEYWORD_GROUPS[q.keywords], exclude: GROUP_EXCLUDE_WORDS[q.keywords] });
@@ -164,10 +168,20 @@ async function rank(job) {
     const pinnedHit = pinnedId && results.find((r) => r.id === pinnedId);
     if (pinnedHit) return [{ r: pinnedHit, query, rel: 2, order: 0 }];
     for (const r of results) {
-      if (seen.has(r.id) || !usable(r)) continue;
+      if (seen.has(r.id) || !usable(r, job)) continue;
       seen.add(r.id);
       const rel = relevance(r, job.keywords, job.exclude);
       if (rel > 0) pool.push({ r, query, rel, order: pool.length });
+    }
+  }
+  // A pinned photo that no search returned (results shift over time): look it up by its id.
+  const pinnedId = typeof pick === "string" ? pick : pick?.id;
+  if (pinnedId) {
+    try {
+      const r = await imageById(pinnedId);
+      if (r && LICENSES.includes(r.license)) return [{ r, query: pick?.query ?? `id:${pinnedId}`, rel: 2, order: 0 }];
+    } catch (err) {
+      console.log(`  ${err.message}`);
     }
   }
   if (!job.target) return pool.sort((a, b) => b.rel - a.rel || a.order - b.order);
@@ -219,11 +233,28 @@ async function search(query) {
   throw new Error(`Openverse kept rate limiting "${query}". Try again later.`);
 }
 
-function usable(r) {
+/** One image's record by Openverse id (cached like searches). */
+async function imageById(id) {
+  mkdirSync(CACHE, { recursive: true });
+  const cacheFile = join(CACHE, `id-${id}.json`);
+  if (existsSync(cacheFile)) return JSON.parse(readFileSync(cacheFile, "utf8"));
+  const wait = lastApiCall + API_GAP_MS - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastApiCall = Date.now();
+  const res = await fetch(`${API}${id}/`, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+  if (!res.ok) throw new Error(`Openverse lookup failed (${res.status}) for ${id}`);
+  const r = await res.json();
+  writeFileSync(cacheFile, JSON.stringify(r));
+  return r;
+}
+
+function usable(r, job) {
   if (!LICENSES.includes(r.license)) return false;
   if ((r.width ?? 0) < 500 || (r.height ?? 0) < 500) return false;
   const ratio = r.width / r.height;
   if (ratio < 0.55 || ratio > 1.9) return false;
+  // Slides are 2:1 banners: only wide, large landscape photos crop well.
+  if (job?.folder === "slides" && (ratio < 1.3 || r.width < 1000)) return false;
   const text = `${r.title ?? ""} ${(r.tags ?? []).map((t) => t.name).join(" ")}`;
   return !excludeRe.test(text);
 }
@@ -349,7 +380,7 @@ if (reviewDir) {
     const composites = [];
     for (const [i, job] of chunk.entries()) {
       const img = await sharp(join(ROOT, `${job.key}.webp`)).resize(W, 190, { fit: "contain", background: "#ffffff" }).png().toBuffer();
-      const label = job.key.replace(/^(products|categories)\//, "").slice(0, 26).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const label = job.key.replace(/^(products|categories|slides)\//, "").slice(0, 26).replace(/&/g, "&amp;").replace(/</g, "&lt;");
       const text = Buffer.from(`<svg width="${W}" height="40"><rect width="100%" height="100%" fill="#fff"/><text x="4" y="16" font-size="11" font-family="Arial">${label}</text><text x="4" y="32" font-size="10" fill="#666" font-family="Arial">${i + sheet * 40}</text></svg>`);
       const x = (i % COLS) * W;
       const y = Math.floor(i / COLS) * H;

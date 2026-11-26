@@ -886,5 +886,41 @@
     "source": "flickr",
     "landingUrl": "https://www.flickr.com/photos/31276415@N08/6969678541",
     "query": "green yarn"
+  },
+  "slides/new-season-yarns": {
+    "id": "e5ef6d29-9ee6-4b5d-b28a-f0388e783329",
+    "title": "yarnspectrum",
+    "creator": "Sarabbit",
+    "creatorUrl": "https://www.flickr.com/photos/92455770@N00",
+    "license": "by-sa",
+    "licenseVersion": "2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "flickr",
+    "landingUrl": "https://www.flickr.com/photos/92455770@N00/2123406828",
+    "query": "colorful yarn skeins"
+  },
+  "slides/cash-on-delivery": {
+    "id": "e34f79f4-4267-4cfe-987b-23bba4f3f772",
+    "title": "Colorful yarns",
+    "creator": "Peace Corps",
+    "creatorUrl": null,
+    "license": "cc0",
+    "licenseVersion": "1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "rawpixel",
+    "landingUrl": "https://www.rawpixel.com/image/3387963/free-photo-image-yarn-peru-weaving",
+    "query": "yarn basket"
+  },
+  "slides/gentle-yarns-for-little-ones": {
+    "id": "bef18aab-c956-4dfe-8a11-7aec9c24931e",
+    "title": "Free colorful wool sale photo",
+    "creator": "",
+    "creatorUrl": null,
+    "license": "cc0",
+    "licenseVersion": "1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "rawpixel",
+    "landingUrl": "https://www.rawpixel.com/image/5928398/photo-image-public-domain-free-sale",
+    "query": "colorful yarn balls"
   }
 }

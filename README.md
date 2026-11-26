@@ -112,7 +112,7 @@ Needs Node.js **22.9 or newer**, npm, and a free [Neon](https://neon.tech) accou
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `next typegen` then `tsc --noEmit` |
 | `npm run db:migrate` | Apply new SQL files from `db/migrations/` (safe to repeat; applied files are skipped) |
-| `npm run db:seed` | Demo catalogue, settings and first admin. Flags after `--`: `--demo-orders`, `--reset`, `--reset-admins`, `--help` |
+| `npm run db:seed` | Demo catalogue, settings and first admin. Flags after `--`: `--demo-orders`, `--reset`, `--reset-admins`, `--refresh-images`, `--help` |
 | `npm run admin:create -- <email> <password> [name]` | Create an admin, or reset the password of an existing one (also revokes that admin's refresh tokens) |
 | `npm run seed:images` | Re-download the demo photos from Openverse into `scripts/seed-images/` (already committed; only needed to refresh them). Flags: `--force`, `--only=<keys>`, `--review=<dir>` |
 

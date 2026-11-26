@@ -437,3 +437,7 @@ export const schemas: Record<string, Schema> = {
     barcodeSvg: t.nstr({ description: "Code 128 of the SKU as an SVG document (bars only)" }),
   }),
 };
+
+/** What guest checkout returns: an `Order` without the admin-side courier `shipment` (a new order has none). */
+const orderProperties = (schemas.Order as { properties: Record<string, Schema> }).properties;
+schemas.PublicOrder = t.obj(Object.fromEntries(Object.entries(orderProperties).filter(([name]) => name !== "shipment")));

@@ -1,25 +1,22 @@
 // Builds the OpenAPI 3.1 document from the live route table (src/server/router.ts) plus the per-route docs in
 // operations.ts. Served at /api/docs/openapi.json and rendered by Swagger UI at /api/docs.
+//
+// The document covers the PUBLIC API only (what a mobile app or other client consumes): admin routes, admin
+// sign-in, chat and courier webhooks are deliberately left out. See isPublicDocRoute().
 import { BRAND } from "@/lib/brand";
 import { listRoutes } from "@/server/router";
 import { OPERATIONS, type OperationDoc } from "@/server/openapi/operations";
-import { schemas, t, type Schema } from "@/server/openapi/schemas";
+import { schemas as baseSchemas, t, type Schema } from "@/server/openapi/schemas";
+import { CHAT_TAG, chatPaths, chatSchemas } from "@/server/openapi/chat";
+
+const schemas: Record<string, Schema> = { ...baseSchemas, ...chatSchemas };
 
 export const API_BASE = "/api/v1/ecommerce-svc";
 
 const TAGS: { name: string; description: string }[] = [
-  { name: "Auth", description: "Admin sign-in. Call admin routes with `Authorization: Bearer <accessToken>`." },
   { name: "Storefront", description: "Public catalogue reads (active products only)." },
   { name: "Checkout", description: "Guest checkout, checkout configuration and order tracking." },
-  { name: "Products", description: "Admin product management. Variants carry SKU, price and stock." },
-  { name: "Categories", description: "Admin category management." },
-  { name: "Variant options", description: "Options such as Colour or Weight and their values." },
-  { name: "Inventory", description: "Stock per SKU, low-stock views, adjustments with reasons and the full stock history." },
-  { name: "Labels", description: "Barcode label design and print data (Code 128 of the SKU)." },
-  { name: "Orders", description: "Admin orders, customers and the dashboard report." },
-  { name: "Shipping", description: "Courier booking (Steadfast, Pathao, RedX or manual), shipment tracking and status sync." },
-  { name: "Settings", description: "Store settings, content pages and image uploads." },
-  { name: "Chat", description: "Admin inbox of the built-in live chat." },
+  CHAT_TAG,
 ];
 
 const STATUS_TEXT: Record<number, string> = {
@@ -72,19 +69,37 @@ function envelope(doc: OperationDoc): Schema {
   return { type: "object", properties, ...(required.length ? { required } : {}) };
 }
 
-export type OpenApiDocument = Record<string, unknown> & { "x-undocumented-routes": string[] };
+/** Only storefront/customer routes are documented: no admin routes and no admin sign-in. */
+function isPublicDocRoute(route: { auth: string; pattern: string }): boolean {
+  return route.auth !== "admin" && !route.pattern.startsWith("/public/auth/");
+}
+
+/** Keeps only the component schemas the documented paths reach (directly or through other schemas). */
+function usedSchemas(paths: unknown): Record<string, Schema> {
+  const refs = (node: unknown) => [...JSON.stringify(node).matchAll(/#\/components\/schemas\/([A-Za-z0-9_.-]+)/g)].map((m) => m[1]);
+  const keep = new Set<string>();
+  const queue = refs(paths);
+  while (queue.length) {
+    const name = queue.pop()!;
+    if (keep.has(name) || !(name in schemas)) continue;
+    keep.add(name);
+    queue.push(...refs(schemas[name]));
+  }
+  return Object.fromEntries(Object.entries(schemas).filter(([name]) => keep.has(name)));
+}
+
+export type OpenApiDocument =Record<string, unknown> & { "x-undocumented-routes": string[] };
 
 export function buildOpenApi(): OpenApiDocument {
   const paths: Record<string, Record<string, unknown>> = {};
   const undocumented: string[] = [];
 
-  for (const route of listRoutes()) {
+  for (const route of listRoutes().filter(isPublicDocRoute)) {
     const key = `${route.method} ${route.pattern}`;
     const doc: OperationDoc = OPERATIONS[key] ?? { tag: "Other", summary: key };
     if (!OPERATIONS[key]) undocumented.push(key);
     const { path, params } = convertPath(route.pattern);
     const fullPath = `${API_BASE}${path}`;
-    const isAdmin = route.auth === "admin";
 
     const parameters = [
       ...params.map((name) => ({
@@ -106,7 +121,6 @@ export function buildOpenApi(): OpenApiDocument {
     const errorCodes = new Set<number>([...(doc.errors ?? []), 500]);
     if (route.method !== "GET" || (doc.query?.length ?? 0) > 0 || params.length > 0) errorCodes.add(400);
     if (params.length > 0) errorCodes.add(404);
-    if (isAdmin) errorCodes.add(401);
     const status = doc.status ?? 200;
 
     const operation: Record<string, unknown> = {
@@ -120,7 +134,6 @@ export function buildOpenApi(): OpenApiDocument {
         .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
         .join("")}`,
       ...(parameters.length ? { parameters } : {}),
-      security: isAdmin ? [{ bearerAuth: [] }] : [],
       responses: {
         [String(status)]: { description: "Success", content: { "application/json": { schema: envelope(doc) } } },
         ...Object.fromEntries([...errorCodes].sort().map((code) => [String(code), errorResponse(code)])),
@@ -134,25 +147,8 @@ export function buildOpenApi(): OpenApiDocument {
     paths[fullPath][route.method.toLowerCase()] = operation;
   }
 
-  // Courier webhooks live outside the ecommerce-svc base but belong to the integration story.
-  paths["/api/webhooks/couriers/{courier}"] = {
-    post: {
-      tags: ["Shipping"],
-      summary: "Courier status webhook (called by the courier)",
-      description:
-        "Register this URL in the courier's merchant panel. Steadfast: `Authorization: Bearer <STEADFAST_WEBHOOK_TOKEN>`. Pathao: `X-PATHAO-Signature: <PATHAO_WEBHOOK_SECRET>` (answered with 202). RedX: append `?token=<REDX_WEBHOOK_TOKEN>` to the URL.",
-      operationId: "postCourierWebhook",
-      parameters: [{ name: "courier", in: "path", required: true, schema: t.enum(["steadfast", "pathao", "redx"]) }],
-      requestBody: { required: true, content: { "application/json": { schema: { type: "object" } } } },
-      security: [],
-      responses: {
-        "200": { description: "Accepted (Steadfast, RedX)" },
-        "202": { description: "Accepted (Pathao)" },
-        "401": { description: "Wrong or missing secret" },
-        "503": { description: "The courier's webhook secret is not configured" },
-      },
-    },
-  };
+  // Customer-facing chat: plain route handlers outside the route table (admin chat stays undocumented).
+  Object.assign(paths, chatPaths);
 
   const usedTags = new Set(Object.values(paths).flatMap((ops) => Object.values(ops).flatMap((op) => (op as { tags: string[] }).tags)));
   return {
@@ -161,10 +157,10 @@ export function buildOpenApi(): OpenApiDocument {
       title: `${BRAND.name} ecommerce API`,
       version: "1.0.0",
       description: [
-        `The REST API behind the ${BRAND.name} storefront and admin panel. The website calls the very same routes in-process, so this API never drifts from the app.`,
+        `The public REST API of the ${BRAND.name} store, for the mobile app: browse the catalogue, place orders and track them. The website calls the very same routes in-process, so this API never drifts from the app.`,
         "",
-        "- **Envelope:** every success is `{ data, pagination?, message? }`; every error is `{ message }`.",
-        "- **Auth:** routes under `/admin-app/` need `Authorization: Bearer <accessToken>` from `POST /public/auth/login`. Access tokens last 15 minutes; refresh tokens rotate on every use.",
+        "- **Envelope:** every success is `{ data, pagination?, message? }`; every error is `{ message }`. The **Chat** routes (`/api/chat`) are the exception: they return the payload directly.",
+        "- **Auth:** none. Every route here is public.",
         "- **Money** is a plain number in BDT. **Timestamps** are ISO 8601 UTC; date filters use Asia/Dhaka days.",
         "- **Images:** records store media paths such as `products/x.webp`; load them from `/media/<path>`.",
         "- **CORS:** none. Call it from native apps and servers, not from web pages on other domains.",
@@ -173,10 +169,7 @@ export function buildOpenApi(): OpenApiDocument {
     servers: [{ url: "/", description: "This site" }],
     tags: TAGS.filter((tag) => usedTags.has(tag.name)).concat(usedTags.has("Other") ? [{ name: "Other", description: "Routes without documentation yet." }] : []),
     paths,
-    components: {
-      securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "Access token from POST /public/auth/login" } },
-      schemas,
-    },
+    components: { schemas: usedSchemas(paths) },
     "x-undocumented-routes": undocumented,
   };
 }
